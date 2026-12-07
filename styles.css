@@ -1,3 +1,59 @@
+.hidden { display: none !important; }
+body.game-title #actions,
+body.game-title #radarWrap,
+body.game-title #overdriveBox,
+body.game-title #comboMeter,
+body.game-title #help { display: none; }
+#actions .action.cooling {
+  background: conic-gradient(from -90deg, rgba(91,231,255,.4) 0 var(--cooldown), rgba(7,20,33,.88) var(--cooldown) 360deg);
+  box-shadow: inset 0 0 0 1px rgba(155,230,255,.24);
+}
+.codexItem { width: 100%; color: #b9d1da; text-align: left; cursor: pointer; }
+.codexItem:disabled { cursor: default; opacity: .58; }
+.claim-achievement { width: 100%; min-height: 34px; margin-top: 8px; }
+.relic-inspector {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid rgba(115,236,255,.32);
+  border-radius: 12px;
+  background: rgba(6,23,36,.58);
+}
+.relic-inspector strong { display: block; font-size: 11px; letter-spacing: .1em; }
+#relicCanvas {
+  display: block;
+  width: 100%;
+  height: 150px;
+  margin: 8px 0;
+  border: 1px solid rgba(115,236,255,.18);
+  border-radius: 9px;
+  background: rgba(12,44,63,.18);
+  touch-action: pan-y;
+}
+#relicStory { margin: 4px 0 8px; color: #b9d1da; font-size: 10px; line-height: 1.55; }
+#relicBonus { color: #80ffe0; font-size: 9px; }
+#onboardingStickHalo {
+  display: none;
+  position: fixed;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: max(105px, calc(env(safe-area-inset-bottom) + 100px));
+  width: 112px;
+  height: 112px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(126,241,255,.55);
+  border-radius: 50%;
+  color: #b7f7ff;
+  background: rgba(25,106,131,.13);
+  box-shadow: 0 0 28px rgba(67,220,255,.26), inset 0 0 20px rgba(67,220,255,.13);
+  font-size: 7px;
+  font-weight: 900;
+  letter-spacing: .08em;
+  pointer-events: none;
+}
+body.onboarding #onboardingStickHalo { display: flex; animation: haloPulse 1s ease-in-out infinite alternate; }
+body.onboarding #meltButton { animation: meltHalo 1s ease-in-out infinite alternate; }
+@keyframes haloPulse { to { transform: scale(1.08); box-shadow: 0 0 36px rgba(67,220,255,.48), inset 0 0 25px rgba(67,220,255,.24); } }
+@keyframes meltHalo { to { box-shadow: 0 0 0 8px rgba(255,155,81,.24), 0 0 35px rgba(238,102,47,.65); } }
 :root {
       color-scheme: dark;
       font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -358,3 +414,187 @@
       #upgradeButton { min-width: 90px; }
       #radarWrap { width: 88px; height: 88px; left: 8px; bottom: max(110px, calc(env(safe-area-inset-bottom) + 108px)); }
     }
+    #topHud {
+      position: absolute;
+      top: max(5px, env(safe-area-inset-top));
+      left: max(8px, env(safe-area-inset-left));
+      right: max(8px, env(safe-area-inset-right));
+      display: grid;
+      gap: 5px;
+      pointer-events: none;
+    }
+    .topLine { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .topLine > * { pointer-events: auto; }
+    #sectorName {
+      position: static;
+      transform: none;
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+      height: 38px;
+      padding: 0 10px;
+      color: #d7f6ff;
+      font-size: 9px;
+      letter-spacing: .1em;
+    }
+    #progressBox {
+      position: static;
+      flex: 1 1 auto;
+      width: auto;
+      min-width: 100px;
+      transform: none;
+      padding: 5px 9px;
+    }
+    #progressText { margin-bottom: 4px; }
+    .energyStat { min-width: 73px!important; height: 38px; display: flex; flex-direction: column; justify-content: center; padding: 4px 8px!important; }
+    .energyStat strong { font-variant-numeric: tabular-nums; }
+    .energyStat strong.energy-roll { animation: energyPulse .28s ease-out; }
+    @keyframes energyPulse { from { transform: translateY(3px); opacity: .5; } to { transform: translateY(0); opacity: 1; } }
+    .topLineSecondary { justify-content: space-between; }
+    #missionPill {
+      min-width: 0;
+      max-width: 55%;
+      overflow: hidden;
+      padding: 7px 10px;
+      color: #bdefff;
+      font-size: 8px;
+      font-weight: 850;
+      letter-spacing: .06em;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #stats { position: static; display: flex; flex: 0 0 auto; gap: 4px; pointer-events: auto; }
+    #stats .iconButton { width: auto; min-width: 42px; height: 34px; padding: 0 8px; font-size: 8px; }
+    #radarWrap {
+      top: max(96px, calc(env(safe-area-inset-top) + 92px));
+      right: max(10px, env(safe-area-inset-right));
+      left: auto;
+      bottom: auto;
+      width: 78px;
+      height: 78px;
+    }
+    #toast {
+      top: max(96px, calc(env(safe-area-inset-top) + 92px));
+      left: max(8px, env(safe-area-inset-left));
+      max-width: min(72vw, 360px);
+      padding: 8px 11px;
+      font-size: 10px;
+      pointer-events: none;
+      white-space: normal;
+      z-index: 4;
+    }
+    #offlineButton {
+      position: absolute;
+      top: max(140px, calc(env(safe-area-inset-top) + 136px));
+      left: max(8px, env(safe-area-inset-left));
+      min-height: 34px;
+      padding: 0 10px;
+      color: #b7ffe3;
+      font-size: 8px;
+      pointer-events: auto;
+      z-index: 4;
+    }
+    #overdriveBox {
+      top: auto;
+      left: 50%;
+      bottom: max(154px, calc(env(safe-area-inset-bottom) + 150px));
+      width: min(205px, 42vw);
+    }
+    #actions {
+      position: fixed;
+      right: max(10px, env(safe-area-inset-right));
+      bottom: max(10px, calc(env(safe-area-inset-bottom) + 8px));
+      display: flex;
+      gap: 7px;
+      align-items: end;
+      z-index: 3;
+    }
+    #actions #upgradeButton {
+      position: fixed;
+      left: max(10px, env(safe-area-inset-left));
+      bottom: max(98px, calc(env(safe-area-inset-bottom) + 94px));
+      min-width: 124px;
+      width: auto;
+      height: 40px;
+      padding: 0 10px;
+      z-index: 3;
+    }
+    #actions #meltButton {
+      min-width: 82px;
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      padding: 0;
+      font-size: 11px;
+      box-shadow: 0 0 0 4px rgba(255,155,81,.16), 0 0 25px rgba(238,102,47,.48), inset 0 1px rgba(255,255,255,.32);
+    }
+    #actions #autoButton, #actions #dashButton, #actions #novaButton {
+      min-width: 49px;
+      height: 42px;
+      padding: 0 7px;
+    }
+    #comboMeter { right: max(31px, calc(env(safe-area-inset-right) + 28px)); bottom: max(100px, calc(env(safe-area-inset-bottom) + 97px)); }
+    #nextSector { position: fixed!important; left: 50%; bottom: max(80px, calc(env(safe-area-inset-bottom) + 76px))!important; transform: translateX(-50%)!important; z-index: 4; white-space: nowrap; }
+    #upgradePanel, #codexPanel, #settingsPanel, #challengePanel, #offlinePanel {
+      box-sizing: border-box;
+      width: min(92vw, 440px);
+      max-width: min(92vw, 440px);
+      max-height: min(88dvh, 620px);
+      overflow: hidden;
+    }
+    #upgradePanel.open, #codexPanel.open, #settingsPanel.open, #challengePanel.open, #offlinePanel.open {
+      inset: 50% auto auto 50%;
+      width: min(92vw, 440px);
+      max-width: min(92vw, 440px);
+      max-height: min(88dvh, 620px);
+      transform: translate(-50%, -50%);
+    }
+    #challengePanel.open { display: flex; flex-direction: column; }
+    #challengePanel .panelHead { flex: 0 0 auto; }
+    #challengePanel .closeOverlay { min-width: 42px; min-height: 42px; font-size: 20px; }
+    #challengePanel > p, #challengePanel > .settingRow, #challengePanel > .action { flex: 0 0 auto; }
+    .ui-modal, .ui-modal.open { touch-action: auto; }
+    .ui-scrollable, .tab-content.active {
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      overscroll-behavior: contain;
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+    #upgradePanel.hidden, #codexPanel.hidden, #settingsPanel.hidden, #challengePanel.hidden,
+    #confirmModal.hidden, #offlinePanel.hidden { display: none!important; }
+    body.modal-open #actions { opacity: 0; visibility: hidden; pointer-events: none; }
+    #dynamicStick, #meltButton, #autoButton, #dashButton, #novaButton { touch-action: none; }
+    @media (max-width: 430px) {
+      #topHud { gap: 4px; }
+      .topLine { gap: 5px; }
+      #sectorName { height: 36px; padding: 0 7px; font-size: 8px; letter-spacing: .04em; }
+      #progressBox { min-width: 82px; padding: 4px 6px; }
+      #progressText strong { font-size: 7px; }
+      #progressText span { font-size: 9px; }
+      .energyStat { min-width: 61px!important; padding: 3px 6px!important; }
+      .energyStat small { font-size: 7px!important; }
+      .energyStat strong { font-size: 11px!important; }
+      #missionPill { max-width: 52%; padding: 6px 7px; font-size: 7px; }
+      #stats { gap: 3px; }
+      #stats .iconButton { min-width: 38px; height: 32px; padding: 0 5px; font-size: 7px; }
+      #radarWrap { width: 68px; height: 68px; top: max(92px, calc(env(safe-area-inset-top) + 88px)); }
+      #toast { top: max(96px, calc(env(safe-area-inset-top) + 92px)); max-width: 72vw; }
+      #actions { gap: 4px; }
+      #actions #meltButton { width: 72px; min-width: 72px; height: 72px; }
+      #actions #autoButton, #actions #dashButton, #actions #novaButton { min-width: 42px; height: 39px; padding: 0 5px; font-size: 7px; }
+      #actions #upgradeButton { min-width: 112px; }
+    }
+    @media (orientation:landscape) and (max-height:500px) {
+      #topHud { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+      .topLine { max-width: min(530px, 76vw); }
+      #missionPill { max-width: 42%; }
+      #radarWrap { width: 60px; height: 60px; top: max(92px, calc(env(safe-area-inset-top) + 88px)); }
+      #toast { top: max(96px, calc(env(safe-area-inset-top) + 92px)); }
+      #actions #meltButton { width: 64px; min-width: 64px; height: 64px; }
+      #actions #autoButton, #actions #dashButton, #actions #novaButton { min-width: 43px; height: 36px; }
+      #overdriveBox { bottom: max(80px, calc(env(safe-area-inset-bottom) + 76px)); }
+      #actions #upgradeButton { bottom: max(75px, calc(env(safe-area-inset-bottom) + 71px)); }
+    }
+    .hidden { display: none !important; }

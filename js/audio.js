@@ -75,17 +75,28 @@ export function createAudioEngine(onUnavailable = () => {}) {
       }
       return;
     }
+    const profiles = {
+      power: [390, 1240, .28, .035, "sine"],
+      crack: [210, 68, .18, .06, "triangle"],
+      dash: [260, 1140, .2, .05, "sawtooth"],
+      nova: [95, 540, .36, .065, "triangle"],
+      geyser: [170, 950, .48, .045, "sine"],
+      orbital: [820, 80, .5, .08, "sawtooth"],
+      boss: [120, 34, .75, .09, "sawtooth"],
+      upgrade: [550, 1480, .32, .045, "sine"],
+      takeoff: [260, 1280, .9, .05, "sine"]
+    };
+    const [startFrequency, endFrequency, duration, volume, waveform] = profiles[type] || [740, 1480, .28, .035, "sine"];
     const oscillator = context.createOscillator();
     const gain = context.createGain();
-    const crack = type === "crack";
-    oscillator.type = crack ? "triangle" : "sine";
-    oscillator.frequency.setValueAtTime(type === "power" ? 390 : crack ? 210 : 740, now);
-    oscillator.frequency.exponentialRampToValueAtTime(type === "power" ? 1240 : crack ? 68 : 1480, now + (crack ? .18 : .28));
-    gain.gain.setValueAtTime(crack ? .06 : .035, now);
-    gain.gain.exponentialRampToValueAtTime(.001, now + .3);
+    oscillator.type = waveform;
+    oscillator.frequency.setValueAtTime(startFrequency, now);
+    oscillator.frequency.exponentialRampToValueAtTime(endFrequency, now + duration);
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(.001, now + duration);
     oscillator.connect(gain).connect(context.destination);
     oscillator.start(now);
-    oscillator.stop(now + .31);
+    oscillator.stop(now + duration + .01);
   }
 
   function setMuted(value) {

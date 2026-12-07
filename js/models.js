@@ -14,7 +14,7 @@ export function createCryoBot(THREE) {
   const upperLeg = new THREE.Mesh(new THREE.CapsuleGeometry(.13, .36, 3, 6), trim);
   upperLeg.position.y = -.25;
   const boot = new THREE.Mesh(new THREE.BoxGeometry(.27, .16, .38), suit);
-  boot.position.set(0, -.49, -.09);
+  boot.position.set(0, -.49, .09);
   leftLeg.add(upperLeg, boot);
   leftLeg.position.set(-.2, .62, 0);
   const rightLeg = leftLeg.clone();
@@ -33,17 +33,17 @@ export function createCryoBot(THREE) {
   antenna.position.set(.19, 2.03, -.02);
   root.add(antenna);
   const visorMesh = new THREE.Mesh(new THREE.SphereGeometry(.275, 12, 8, 0, Math.PI * 2, .22, 1.5), visor);
-  visorMesh.position.set(0, 1.79, -.29);
+  visorMesh.position.set(0, 1.79, .29);
   visorMesh.rotation.x = -.12;
   root.add(visorMesh);
   const pack = new THREE.Mesh(new THREE.BoxGeometry(.52, .66, .32), trim);
-  pack.position.set(0, 1.1, .4);
+  pack.position.set(0, 1.1, -.4);
   root.add(pack);
   const jetGlow = new THREE.Mesh(
     new THREE.CylinderGeometry(.11, .16, .25, 8),
     new THREE.MeshBasicMaterial({ color: 0x64dcff, transparent: true, opacity: .75 })
   );
-  jetGlow.position.set(-.19, .68, .47);
+  jetGlow.position.set(-.19, .68, -.47);
   const jetGlow2 = jetGlow.clone();
   jetGlow2.position.x = .19;
   root.add(jetGlow, jetGlow2);
@@ -52,23 +52,23 @@ export function createCryoBot(THREE) {
   leftArm.rotation.z = -.16;
   root.add(leftArm);
   const rightArm = new THREE.Mesh(new THREE.CapsuleGeometry(.11, .42, 3, 6), trim);
-  rightArm.position.set(.49, 1.02, -.28);
-  rightArm.rotation.x = -.4;
+  rightArm.position.set(.49, 1.02, .28);
+  rightArm.rotation.x = .4;
   root.add(rightArm);
   const tool = new THREE.Group();
   const barrel = new THREE.Mesh(new THREE.CylinderGeometry(.09, .14, .72, 8), trim);
   barrel.rotation.x = Math.PI / 2;
-  barrel.position.set(.49, 1.1, -.62);
+  barrel.position.set(.49, 1.1, .62);
   tool.add(barrel);
   const nozzle = new THREE.Mesh(new THREE.SphereGeometry(.135, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff9951 }));
-  nozzle.position.set(.49, 1.1, -1.01);
+  nozzle.position.set(.49, 1.1, 1.01);
   tool.add(nozzle);
   root.add(tool);
   const coils = new THREE.Group();
   for (let i = 0; i < 4; i++) {
     const coil = new THREE.Mesh(new THREE.TorusGeometry(.13 + i * .013, .025, 5, 10), new THREE.MeshBasicMaterial({ color: 0x63edff }));
     coil.rotation.x = Math.PI / 2;
-    coil.position.set(.49, 1.1, -.42 - i * .18);
+    coil.position.set(.49, 1.1, .42 + i * .18);
     coils.add(coil);
   }
   tool.add(coils);

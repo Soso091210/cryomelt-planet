@@ -8,28 +8,35 @@
   <meta name="theme-color" content="#06131e">
   <link rel="icon" href="data:,">
   <title>CryoMelt: Frozen Planet</title>
-  <link rel="stylesheet" href="./styles.css?v=4">
+  <link rel="stylesheet" href="./styles.css?v=6">
 
 </head>
-<body>
+<body class="game-title">
   <div id="hud">
-    <div id="brand" class="panel"><strong>CRYOMELT</strong><span>FROZEN PLANET</span></div>
-    <div id="sectorName">SECTEUR POLAIRE · 01</div>
-    <div id="stats">
-      <div class="stat panel"><small>ÉNERGIE ⚡</small><strong id="energyValue">0</strong></div>
-      <button id="muteButton" class="stat iconButton panel" aria-label="Couper le son">AUDIO</button>
-      <button id="codexButton" class="stat iconButton panel" aria-label="Codex des reliques">CODEX</button>
-      <button id="challengeButton" class="stat iconButton panel" aria-label="Défi du jour">DÉFI</button>
-      <button id="settingsButton" class="stat iconButton panel" aria-label="Paramètres">⚙</button>
+    <div id="topHud">
+      <div class="topLine">
+        <div id="sectorName" class="panel">SECTEUR 01</div>
+        <div id="progressBox" class="panel">
+          <div id="progressText"><strong>SECTEUR <span id="sectorValue">01</span></strong><span id="progressValue">0%</span></div>
+          <div class="track"><div id="progressBar"></div></div>
+        </div>
+        <div class="stat panel energyStat"><small>⚡ ÉNERGIE</small><strong id="energyValue">0</strong></div>
+      </div>
+      <div class="topLine topLineSecondary">
+        <div id="missionPill" class="panel">MISSION · DÉGELER 8 GLACIERS</div>
+        <div id="stats">
+          <button id="codexButton" class="stat iconButton panel" aria-label="Codex des reliques">CODEX</button>
+          <button id="challengeButton" class="stat iconButton panel" aria-label="Défi du jour">DÉFI</button>
+          <button id="settingsButton" class="stat iconButton panel" aria-label="Paramètres">⚙</button>
+        </div>
+      </div>
     </div>
-    <div id="progressBox" class="panel">
-      <div id="progressText"><strong>SECTEUR <span id="sectorValue">01</span></strong><span id="progressValue">0%</span></div>
-      <div class="track"><div id="progressBar"></div></div>
-    </div>
+    <button id="muteButton" class="hidden" aria-label="Couper le son">AUDIO</button>
     <div id="overdriveBox"><div id="overdriveLabel">CHARGE PLASMA</div><div id="overdriveTrack"><div id="overdriveBar"></div></div></div>
     <div id="comboMeter" data-combo="x1"></div>
     <div id="radarWrap" aria-label="Mini-radar du secteur"><canvas id="miniRadar" width="128" height="128"></canvas></div>
     <div id="toast" class="panel"></div>
+    <button id="offlineButton" class="action hidden" aria-label="Consulter la récolte hors ligne">DRONES · +0 ⚡</button>
     <div id="bossMarker">☄ SIGNATURE MÉTÉORITIQUE</div>
     <div id="shockFlash"></div>
     <div id="help" class="panel"><b>ZQSD / WASD / flèches</b> pour bouger<br><b>Souris</b> pour orienter · <b>clic / espace</b> pour fondre</div>
@@ -41,7 +48,7 @@
       <button id="novaButton" class="action">NOVA</button>
       <button id="meltButton" class="action">♨ FONDRE</button>
     </div>
-    <section id="upgradePanel" class="panel ui-modal" aria-label="Atelier">
+    <section id="upgradePanel" class="panel ui-modal hidden" aria-label="Atelier">
       <div class="panelHead"><strong>ATELIER <span class="balance">⚡ <span class="energyBalance">0</span></span></strong><button id="closeUpgrades" aria-label="Fermer">✕</button></div>
       <nav class="atelier-tabs" aria-label="Onglets de l'atelier">
         <button class="tab-button active" data-tab="modulesTab">MODULES</button>
@@ -82,7 +89,7 @@
       </div>
     </section>
     <div id="drawerBackdrop" class="drawerBackdrop"></div>
-    <section id="codexPanel" class="panel ui-modal ui-scrollable" aria-label="Codex">
+    <section id="codexPanel" class="panel ui-modal hidden" aria-label="Codex">
       <div class="panelHead"><strong>CODEX DES RELIQUES</strong><button class="closeOverlay" aria-label="Fermer">✕</button></div>
       <nav class="atelier-tabs" aria-label="Onglets du codex">
         <button class="tab-button active" data-tab="relicsTab">RELIQUES</button>
@@ -91,14 +98,21 @@
       <div id="relicsTab" class="tab-content ui-scrollable active">
         <p class="eyebrow">BONUS PERMANENT : +5 % D'ÉNERGIE PAR RELIQUE DÉCOUVERTE</p>
         <div id="codexGrid" class="codexGrid"></div>
+        <section id="relicInspector" class="relic-inspector hidden" aria-live="polite">
+          <strong id="relicTitle"></strong>
+          <canvas id="relicCanvas" aria-label="Inspecteur 3D de la relique; glissez pour faire tourner"></canvas>
+          <p id="relicStory"></p>
+          <small id="relicBonus"></small>
+        </section>
       </div>
       <div id="achievementsTab" class="tab-content ui-scrollable">
         <p class="eyebrow">SUCCÈS D'EXPÉDITION · PRIMES D'ÉNERGIE</p>
         <div id="achievementGrid" class="codexGrid"></div>
       </div>
     </section>
-    <section id="settingsPanel" class="panel ui-modal ui-scrollable" aria-label="Paramètres">
+    <section id="settingsPanel" class="panel ui-modal hidden" aria-label="Paramètres">
       <div class="panelHead"><strong>PARAMÈTRES</strong><button class="closeOverlay" aria-label="Fermer">✕</button></div>
+      <div class="ui-scrollable">
       <label class="settingRow">Sensibilité caméra <input id="sensitivity" type="range" min="0.5" max="2" step="0.1" value="1"></label>
       <label class="settingRow">Qualité graphique <select id="quality"><option value="high">Haute</option><option value="eco">Éco</option></select></label>
       <div class="settingRow">Audio <button id="settingsAudio">Activé</button></div>
@@ -109,17 +123,20 @@
       <div class="settingRow">Sauvegarde <button id="resetSave" class="dangerButton">Réinitialiser</button></div>
       <p class="setting-help">TACTILE · Joystick à gauche pour avancer, glissement à droite pour orienter la caméra. Maintenez FONDRE ou activez AUTO pour tirer.</p>
       <p class="setting-help">CLAVIER · ZQSD / WASD pour bouger, clic gauche ou Espace pour fondre, Maj pour le DASH et E pour la NOVA.</p>
+      </div>
     </section>
-    <section id="challengePanel" class="panel ui-modal ui-scrollable" aria-label="Défi du jour">
+    <section id="challengePanel" class="panel ui-modal hidden" aria-label="Défi du jour">
       <div class="panelHead"><strong>DÉFI DU JOUR</strong><button class="closeOverlay" aria-label="Fermer">✕</button></div>
+      <div class="ui-scrollable">
       <p class="eyebrow">SECTEUR QUOTIDIEN · <span id="challengeDate"></span></p>
       <p>Chaque expédition du jour partage le même secteur. Dégagez les glaciers le plus vite possible.</p>
-      <div class="settingRow">Temps écoulé <strong id="challengeTime">00:00</strong></div>
+      <div class="settingRow">Temps écoulé <strong id="challengeTime">00:00.0</strong></div>
       <div class="settingRow">Record local <strong id="challengeRecord">—</strong></div>
       <button id="challengeStart" class="action">LANCER LE CHRONO</button>
       <button id="challengeCopy" class="action">COPIER MON TEMPS</button>
+      </div>
     </section>
-    <section id="confirmModal" class="panel ui-modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <section id="confirmModal" class="panel ui-modal confirm-modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
       <div class="panelHead"><strong id="confirmTitle">RÉINITIALISER L'EXPÉDITION ?</strong></div>
       <p id="confirmDescription">Cette action effacera la progression, les crédits et les reliques enregistrés sur cet appareil.</p>
       <div class="confirm-actions">
@@ -127,7 +144,14 @@
         <button id="confirmAccept" class="action dangerButton">EFFACER</button>
       </div>
     </section>
+    <section id="offlinePanel" class="panel ui-modal hidden" aria-label="Récolte hors ligne">
+      <div class="panelHead"><strong>RÉCOLTE DES DRONES</strong><button class="closeOverlay" aria-label="Fermer">✕</button></div>
+      <p>Vos drones ont poursuivi leur mission pendant votre absence.</p>
+      <div class="settingRow">Énergie récupérée <strong id="offlineEnergy">0 ⚡</strong></div>
+      <button id="offlineCollect" class="action">RÉCUPÉRER</button>
+    </section>
     <div id="dynamicStick"><div id="dynamicKnob"></div></div>
+    <div id="onboardingStickHalo" aria-hidden="true">GLISSER POUR BOUGER</div>
   </div>
   <div id="floatLayer"></div>
   <div id="startScreen">
@@ -148,7 +172,7 @@
     }
   }
   </script>
-  <script type="module" src="./js/game.js?v=4"></script>
+  <script type="module" src="./js/game.js?v=6"></script>
 
 </body>
 </html>

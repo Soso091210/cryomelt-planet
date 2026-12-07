@@ -1,7 +1,7 @@
-import { createAuroraMaterial, createSkyMaterial } from "./shaders.js?v=4";
-import { createCryoBot } from "./models.js?v=4";
-import { createAudioEngine } from "./audio.js?v=4";
-import { bindOverlayControls } from "./ui.js?v=4";
+import { createAuroraMaterial, createSkyMaterial } from "./shaders.js?v=6";
+import { createCryoBot } from "./models.js?v=6";
+import { createAudioEngine } from "./audio.js?v=6";
+import { bindOverlayControls } from "./ui.js?v=6";
 
 let THREE = null;
 let RoomEnvironment = null;
@@ -113,6 +113,27 @@ function initializeGame() {
     scene.add(cannonLight);
     const relicLight = new THREE.PointLight(0x8bf5ff, 1.5, 12);
     scene.add(relicLight);
+    const relicScene = new THREE.Scene();
+    relicScene.environment = scene.environment;
+    relicScene.add(new THREE.HemisphereLight(0xdffaff, 0x25364c, 1.8));
+    const relicKeyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+    relicKeyLight.position.set(3, 5, 4);
+    relicScene.add(relicKeyLight);
+    const relicCamera = new THREE.PerspectiveCamera(36, 1, .1, 20);
+    relicCamera.position.set(0, .1, 3.8);
+    let relicObject = null;
+    let relicPointerX = null;
+    let relicDragPointer = null;
+    const relicStories = [
+      "Un fragment de cristal qui conserve les souvenirs du premier océan gelé.",
+      "Le cœur d'un ancien réacteur, encore parcouru de chaleur après des millénaires.",
+      "Un fossile alien dont les filaments bioluminescents réagissent à votre canon.",
+      "Un cube runique qui cartographie les courants thermiques de la planète.",
+      "Une créature paisible préservée dans une bulle de glace cristalline.",
+      "Un noyau solaire miniature, source d'énergie des premières colonies.",
+      "Un module IA flottant qui veille sur les expéditions abandonnées.",
+      "La couronne du Titan, forgée dans la glace la plus ancienne du système."
+    ];
 
     function getTerrainHeight(x, z) {
       const rolling = Math.sin(x * .075) * .3 + Math.cos(z * .068) * .28 + Math.sin((x + z) * .043) * .34;
@@ -265,6 +286,21 @@ function initializeGame() {
 
     const world = new THREE.Group();
     scene.add(world);
+    const ascensionBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(.7, 2.4, 36, 16, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x8beeff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })
+    );
+    ascensionBeam.visible = false;
+    world.add(ascensionBeam);
+    let ascensionTime = 0;
+    const arenaBoundary = new THREE.Mesh(
+      new THREE.TorusGeometry(66, .045, 4, 192),
+      new THREE.MeshBasicMaterial({ color: 0x54ecff, transparent: true, opacity: .42, depthWrite: false })
+    );
+    arenaBoundary.rotation.x = Math.PI / 2;
+    arenaBoundary.position.y = .08;
+    arenaBoundary.visible = false;
+    world.add(arenaBoundary);
     const player = new THREE.Group();
     scene.add(player);
     const compass = new THREE.Group();
@@ -287,11 +323,16 @@ function initializeGame() {
     player.position.set(0, getTerrainHeight(0, 4), 4);
 
     const blocks = [];
+    const geysers = [];
+    const floraMilestones = [];
+    let floraRoot = null;
     const targetCandidates = [];
     const targetResult = [];
     const puddles = [];
     const pickups = [];
     const shards = [];
+    let titan = null;
+    let titanWave = null;
     const beams = [];
     const beamGeometry = new THREE.CylinderGeometry(.075, .12, 1, 7, 1, true);
     const coreGeometry = new THREE.CylinderGeometry(.025, .04, 1, 6, 1, true);
@@ -308,6 +349,10 @@ function initializeGame() {
       scene.add(halo, core);
       beams.push({ halo, core, rings });
     }
+    const targetLockRing = new THREE.Mesh(new THREE.TorusGeometry(.92, .035, 6, 32), new THREE.MeshBasicMaterial({ color: 0x7ceeff, transparent: true, opacity: .8, depthWrite: false }));
+    targetLockRing.rotation.x = Math.PI / 2;
+    targetLockRing.visible = false;
+    scene.add(targetLockRing);
 
     const particleLimit = 300;
     const particleData = Array.from({ length: particleLimit }, () => ({ life: 0, velocity: new THREE.Vector3(), active: false }));
@@ -349,28 +394,43 @@ function initializeGame() {
       setTimeout(() => element.remove(), 1000);
     }
 
-    let sector = 1, energy = 0, completed = 0;
+    let sector = 1, energy = 0, completed = 0, titanSpawnedSector = 0;
     let started = false, meltActive = false, autoFire = false, elapsed = 0, cameraYaw = 0, cameraPitch = .13;
     let joystickX = 0, joystickY = 0, overdrive = 0, overdriveTime = 0, comboCount = 0, comboTimer = 0;
-    let dashDuration = 0, dashCooldown = 0, novaCooldown = 0;
-    let orbitalCooldown = 18, orbitalBeamTime = 0;
+    let dashDuration = 0, dashCooldown = 0, novaCooldown = 0, geyserBoostTime = 0, geyserJump = 0;
+    let orbitalCooldown = 16, orbitalBeamTime = 0;
     let challengeMode = false, challengeStartedAt = 0;
+    let orbitalTurret, orbitalRing, podRoot, podRadar;
     let nextMeteorAt = 45, meteor = null, shockwave = null, flashTimer = 0;
     let muted = false, toastTimeout = 0, meltHeat = 0;
     let heatTimer = 0, footTimer = 0, droneFireTimer = 0, lastTime = performance.now(), shake = 0, cameraZoom = 0;
     let cameraSensitivity = 1, quality = "high";
     const keys = new Set();
     const touchPointers = new Map();
-    const saveKey = "cryomelt-save";
+    const saveKey = "cryomelt_save_v6";
+    const DEFAULT_SAVE = {
+      power: 1, range: 1, drones: 0, speed: 1, magnet: 1, orbital: 0,
+      energy: 0, sector: 1, completed: 0, relics: {}, discovered: [], achievements: [],
+      claimedAchievements: [], solarCores: 0, skin: "standard", laserColor: 0x19b9ff,
+      radarVisible: true, reduceMotion: false, hapticsEnabled: true, invertLook: false, onboardingSeen: false,
+      sensitivity: 1, quality: "high", muted: false, lastSeen: Date.now()
+    };
     function readSave() {
       try {
-        const data = JSON.parse(localStorage.getItem(saveKey) || "{}");
-        return data && typeof data === "object" ? data : {};
+        const current = localStorage.getItem(saveKey);
+        const legacy = current === null ? localStorage.getItem("cryomelt-save") : null;
+        const parsed = JSON.parse(current ?? legacy ?? "{}");
+        const merged = { ...DEFAULT_SAVE, ...(parsed && typeof parsed === "object" ? parsed : {}) };
+        if (legacy !== null && current === null && !Array.isArray(parsed?.claimedAchievements)) {
+          merged.claimedAchievements = Array.isArray(parsed.achievements) ? parsed.achievements : [];
+        }
+        return merged;
       } catch {
-        return {};
+        return { ...DEFAULT_SAVE };
       }
     }
     const saved = readSave();
+    let onboardingSeen = saved.onboardingSeen === true;
     muted = saved.muted === true;
     cameraSensitivity = clamp(Number(saved.sensitivity) || 1, .5, 2);
     quality = saved.quality === "eco" ? "eco" : "high";
@@ -406,17 +466,34 @@ function initializeGame() {
       magnet: clamp(Math.floor(Number(saved.magnet) || 1), 1, 10),
       orbital: clamp(Math.floor(Number(saved.orbital) || 0), 0, 1)
     };
-    const relicNames = ["Cristal néon", "Cœur de réacteur doré", "Artefact alien", "Créature cryogénisée", "Module quantique", "Graine stellaire", "Relique ancienne", "Noyau météoritique"];
+    const claimedAchievements = new Set(Array.isArray(saved.claimedAchievements) ? saved.claimedAchievements.filter((id) => achievementIds.includes(id)) : []);
+    let pendingOfflineEnergy = 0;
+    if (upgrades.drones > 0) {
+      const awaySeconds = clamp((Date.now() - Number(saved.lastSeen || Date.now())) / 1000, 0, 4 * 60 * 60);
+      if (awaySeconds >= 120) pendingOfflineEnergy = Math.floor(awaySeconds / 60 * upgrades.drones * (2 + clamp(Number(saved.sector) || 1, 1, 999999) * .35));
+    }
+    const relicNames = ["Cristal Quantique", "Cœur de Réacteur Doré", "Fossile Alien Bioluminescent", "Cube Ancien Runique", "Créature Cryogénisée", "Noyau Solaire", "Module IA Flottant", "Couronne de Glace Légendaire"];
+    const legacyRelicMap = {
+      "Cristal néon": "Cristal Quantique",
+      "Cœur de réacteur doré": "Cœur de Réacteur Doré",
+      "Artefact alien": "Fossile Alien Bioluminescent",
+      "Créature cryogénisée": "Créature Cryogénisée",
+      "Module quantique": "Module IA Flottant",
+      "Graine stellaire": "Noyau Solaire",
+      "Relique ancienne": "Cube Ancien Runique",
+      "Noyau météoritique": "Couronne de Glace Légendaire"
+    };
     const relicRarity = ["COMMUN", "COMMUN", "RARE", "RARE", "ÉPIQUE", "ÉPIQUE", "LÉGENDAIRE", "LÉGENDAIRE"];
-    const relics = Object.fromEntries(relicNames.map((name) => [name, Math.max(0, Math.floor(Number(saved.relics?.[name]) || 0))]));
-    const discovered = new Set(Array.isArray(saved.discovered) ? saved.discovered.filter((name) => relicNames.includes(name)) : []);
+    const legacyNameForRelic = Object.fromEntries(Object.entries(legacyRelicMap).map(([legacyName, name]) => [name, legacyName]));
+    const relics = Object.fromEntries(relicNames.map((name) => [name, Math.max(0, Math.floor(Number(saved.relics?.[name] ?? saved.relics?.[legacyNameForRelic[name]]) || 0))]));
+    const discovered = new Set(Array.isArray(saved.discovered) ? saved.discovered.map((name) => legacyRelicMap[name] || name).filter((name) => relicNames.includes(name)) : []);
     sector = clamp(Math.floor(Number(saved.sector) || 1), 1, 999999);
     energy = Math.max(0, Number(saved.energy) || 0);
     completed = clamp(Math.floor(Number(saved.completed) || 0), 0, 42);
     const costFor = (key) => Math.ceil((key === "drones" ? 115 : key === "orbital" ? 260 : 35) * Math.max(1, upgrades[key]) * (key === "range" ? 1.45 : key === "speed" ? 1.2 : key === "magnet" ? 1.35 : 1));
     function save() {
       try {
-        localStorage.setItem(saveKey, JSON.stringify({ ...upgrades, energy: Math.floor(energy), sector, completed, relics, discovered: [...discovered], achievements: [...achievements], solarCores, skin: activeSkin, laserColor, radarVisible, reduceMotion, hapticsEnabled, invertLook, sensitivity: $("sensitivity").value, quality: $("quality").value, muted }));
+        localStorage.setItem(saveKey, JSON.stringify({ ...upgrades, energy: Math.floor(energy), sector, completed, relics, discovered: [...discovered], achievements: [...achievements], claimedAchievements: [...claimedAchievements], solarCores, skin: activeSkin, laserColor, radarVisible, reduceMotion, hapticsEnabled, invertLook, onboardingSeen, sensitivity: $("sensitivity").value, quality: $("quality").value, muted, lastSeen: Date.now() }));
       } catch {
         toast("Sauvegarde locale indisponible");
       }
@@ -425,7 +502,7 @@ function initializeGame() {
       $("toast").textContent = message;
       $("toast").classList.add("show");
       clearTimeout(toastTimeout);
-      toastTimeout = setTimeout(() => $("toast").classList.remove("show"), 1200);
+      toastTimeout = setTimeout(() => $("toast").classList.remove("show"), 1400);
     }
     const achievementData = [
       ["first-ice", "Premier glacier", "Brisez votre premier glacier.", 50, () => completed > 0],
@@ -437,12 +514,45 @@ function initializeGame() {
       ["fusion", "Hyper-fusion", "Obtenez un Noyau Solaire.", 350, () => solarCores > 0],
       ["archive", "Archiviste polaire", "Découvrez les huit reliques.", 500, () => discovered.size === 8]
     ];
+    const missionData = [
+      { label: "FONDS 4 GLACIERS", event: "melt", goal: 4, reward: 140 },
+      { label: "DÉCLENCHE 1 OVERDRIVE", event: "overdrive", goal: 1, reward: 180 },
+      { label: "ACTIVE 1 GEYSER", event: "geyser", goal: 1, reward: 160 }
+    ];
+    let missionCycle = -1, missionIndex = 0, missionProgress = 0, missionClaimed = false;
+    function refreshMission() {
+      const cycle = Math.floor(elapsed / 75);
+      if (cycle !== missionCycle) {
+        missionCycle = cycle;
+        missionIndex = (cycle + sector - 1) % missionData.length;
+        missionProgress = 0;
+        missionClaimed = false;
+      }
+      const remaining = Math.max(0, 75 - Math.floor(elapsed % 75));
+      const mission = missionData[missionIndex];
+      $("missionPill").textContent = `${mission.label} · ${missionProgress}/${mission.goal}`;
+      $("missionPill").title = `Temps restant : 00:${String(remaining).padStart(2, "0")}`;
+    }
+    function onMissionEvent(eventName) {
+      refreshMission();
+      const mission = missionData[missionIndex];
+      if (mission.event !== eventName || missionClaimed) return;
+      missionProgress = Math.min(mission.goal, missionProgress + 1);
+      if (missionProgress >= mission.goal) {
+        missionClaimed = true;
+        energy += mission.reward;
+        createFloatingText(`+${mission.reward} ⚡`);
+        toast(`MICRO-MISSION TERMINÉE · +${mission.reward} ⚡`);
+        sound("collect");
+        save();
+        updateHud();
+      } else refreshMission();
+    }
     function checkAchievements() {
       for (const [id, , , reward, condition] of achievementData) {
         if (achievements.has(id) || !condition()) continue;
         achievements.add(id);
-        energy += reward;
-        toast(`SUCCÈS DÉBLOQUÉ · +${reward} ⚡`);
+        toast(`SUCCÈS DÉBLOQUÉ · PRIME +${reward} ⚡ À RÉCLAMER`);
         save();
       }
     }
@@ -450,20 +560,32 @@ function initializeGame() {
       checkAchievements();
       const percent = Math.floor(completed / Math.max(1, blocks.length) * 100);
       $("sectorValue").textContent = String(sector).padStart(2, "0");
-      $("sectorName").textContent = `SECTEUR ${sectorColor(sector).name} · ${String(sector).padStart(2, "0")}`;
-      $("energyValue").textContent = Math.floor(energy).toLocaleString("fr-FR");
+      $("sectorName").textContent = `SECTEUR ${String(sector).padStart(2, "0")}`;
+      $("sectorName").title = sectorColor(sector).name;
+      const energyText = Math.floor(energy).toLocaleString("fr-FR");
+      if ($("energyValue").textContent !== energyText) {
+        $("energyValue").textContent = energyText;
+        $("energyValue").classList.remove("energy-roll");
+        void $("energyValue").offsetWidth;
+        $("energyValue").classList.add("energy-roll");
+      }
       for (const balance of document.querySelectorAll(".energyBalance")) balance.textContent = Math.floor(energy).toLocaleString("fr-FR");
       $("progressValue").textContent = `${percent}%`;
+      refreshMission();
       $("progressBar").style.width = `${percent}%`;
+      const bossCleared = sector % 3 !== 0 || titanSpawnedSector === sector && !titan;
       $("nextSector").style.display = percent >= 100 ? "block" : "none";
-      $("nextSector").disabled = percent < 100 || pickups.length > 0;
+      $("nextSector").disabled = percent < 100 || pickups.length > 0 || !bossCleared;
+      $("nextSector").textContent = bossCleared ? "SECTEUR SUIVANT →" : "TITAN À VAINCRE";
       document.body.classList.toggle("sectorComplete", percent >= 100);
       $("powerLevel").textContent = `Niveau ${upgrades.power}/12 · puissance ×${(1 + upgrades.power * .38).toFixed(1)}`;
       $("rangeLevel").textContent = `Niveau ${upgrades.range}/10 · ${1 + Math.min(3, Math.floor((upgrades.range - 1) / 2))} cibles · rayon ${Math.round(13 + upgrades.range * 2)} m`;
       $("dronesLevel").textContent = `${upgrades.drones}/3 drones · fonte autonome de proximité`;
       $("speedLevel").textContent = `Niveau ${upgrades.speed}/10 · déplacement ×${(1 + upgrades.speed * .11).toFixed(1)}`;
       $("magnetLevel").textContent = `Niveau ${upgrades.magnet}/10 · rendement ×${(1 + upgrades.magnet * .12).toFixed(2)} · aspiration ${4 + upgrades.magnet} m`;
-      $("orbitalLevel").textContent = upgrades.orbital ? "Canon automatique · tir toutes les 18 s" : "Frappe céleste automatique depuis le Drop-Pod";
+      $("orbitalLevel").textContent = upgrades.orbital ? "Canon automatique · tir toutes les 16 s" : "Frappe céleste automatique depuis le Drop-Pod";
+      if (orbitalTurret) orbitalTurret.visible = upgrades.orbital > 0;
+      if (orbitalRing) orbitalRing.visible = upgrades.orbital > 0;
       $("solarCores").textContent = String(solarCores);
       $("prestigeButton").disabled = sector < 5;
       $("prestigeButton").textContent = sector < 5 ? "PRESTIGE · SECTEUR 5 REQUIS" : `HYPER-FUSION · +${Math.max(1, Math.floor(sector / 2))} ☀`;
@@ -487,8 +609,12 @@ function initializeGame() {
       const canBuy = affordable > 0;
       $("buyBadge").textContent = affordable ? ` ${affordable}` : "";
       $("upgradeButton").classList.toggle("ready", canBuy);
-      $("codexGrid").innerHTML = relicNames.map((name, index) => `<div class="codexItem"><b>${discovered.has(name) ? name : "??????"}</b><small>${relicRarity[index]}</small><br>${discovered.has(name) ? `×${relics[name]}` : "Non découverte"}</div>`).join("");
-      $("achievementGrid").innerHTML = achievementData.map(([id, name, description, reward]) => `<div class="codexItem ${achievements.has(id) ? "achievement-unlocked" : ""}"><b>${name}</b><small>${achievements.has(id) ? "DÉBLOQUÉ" : "À DÉCOUVRIR"}</small><br>${description}<br><strong>+${reward} ⚡</strong></div>`).join("");
+      $("codexGrid").innerHTML = relicNames.map((name, index) => `<button class="codexItem" data-relic="${index}" ${discovered.has(name) ? "" : "disabled"}><b>${discovered.has(name) ? name : "??????"}</b><small>${relicRarity[index]}</small><br>${discovered.has(name) ? `×${relics[name]}` : "Non découverte"}</button>`).join("");
+      $("achievementGrid").innerHTML = achievementData.map(([id, name, description, reward]) => {
+        const unlocked = achievements.has(id);
+        const claimed = claimedAchievements.has(id);
+        return `<div class="codexItem ${unlocked ? "achievement-unlocked" : ""}"><b>${name}</b><small>${claimed ? "RÉCLAMÉ" : unlocked ? "PRIME DISPONIBLE" : "À DÉCOUVRIR"}</small><br>${description}<br><strong>+${reward} ⚡</strong>${unlocked && !claimed ? `<button class="action claim-achievement" data-claim="${id}">RÉCLAMER</button>` : ""}</div>`;
+      }).join("");
       document.querySelectorAll(".skin-card").forEach((button) => {
         const unlocked = button.dataset.skin === "standard"
           || button.dataset.skin === "gold" && sector >= 2
@@ -500,6 +626,60 @@ function initializeGame() {
       });
     }
 
+    function inspectRelic(index) {
+      if (!discovered.has(relicNames[index])) return;
+      if (relicObject) {
+        relicScene.remove(relicObject);
+        relicObject.traverse((child) => {
+          child.geometry?.dispose();
+          if (Array.isArray(child.material)) child.material.forEach((material) => material.dispose());
+          else child.material?.dispose();
+        });
+      }
+      const colors = [0x53f1ff, 0xffd77e, 0x7dffb0, 0xb785ff, 0x89e6ff, 0xff78cd, 0x8beaff, 0xf0c6ff];
+      const geometries = [
+        () => new THREE.OctahedronGeometry(.66, 1),
+        () => new THREE.TorusKnotGeometry(.42, .16, 72, 10),
+        () => new THREE.DodecahedronGeometry(.62, 1),
+        () => new THREE.BoxGeometry(.85, .85, .85, 2, 2, 2),
+        () => new THREE.SphereGeometry(.55, 20, 14),
+        () => new THREE.IcosahedronGeometry(.6, 1),
+        () => new THREE.TorusKnotGeometry(.48, .1, 84, 8, 2, 5),
+        () => new THREE.ConeGeometry(.58, 1.15, 8, 2)
+      ];
+      const color = colors[index];
+      relicObject = new THREE.Group();
+      const artifact = new THREE.Mesh(geometries[index](), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .72, metalness: .48, roughness: .2 }));
+      relicObject.add(artifact);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(.92, .025, 5, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .7 }));
+      halo.rotation.x = Math.PI / 2.4;
+      relicObject.add(halo);
+      relicScene.add(relicObject);
+      $("relicTitle").textContent = `${relicNames[index]} · ${relicRarity[index]}`;
+      $("relicStory").textContent = relicStories[index];
+      $("relicBonus").textContent = `BONUS PERMANENT · +5 % D'ÉNERGIE · ${relics[relicNames[index]]} EXEMPLAIRE(S)`;
+      $("relicInspector").classList.remove("hidden");
+    }
+    function renderRelicScene(delta) {
+      if (!relicObject || $("relicInspector").classList.contains("hidden") || !$("codexPanel").classList.contains("open")) return;
+      relicObject.rotation.y += delta * .42;
+      const rect = $("relicCanvas").getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) return;
+      const x = rect.left;
+      const y = innerHeight - rect.bottom;
+      const width = rect.width;
+      const height = rect.height;
+      relicCamera.aspect = rect.width / rect.height;
+      relicCamera.updateProjectionMatrix();
+      renderer.setScissorTest(true);
+      renderer.setViewport(x, y, width, height);
+      renderer.setScissor(x, y, width, height);
+      renderer.clearDepth();
+      renderer.render(relicScene, relicCamera);
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, innerWidth, innerHeight);
+    }
+
     function disposeGroup(group) {
       for (const child of [...group.children]) {
         group.remove(child);
@@ -509,13 +689,21 @@ function initializeGame() {
       }
     }
     function createBlock(index, theme) {
-      const angle = randomSource() * Math.PI * 2;
-      const radius = 7 + Math.sqrt(randomSource()) * 47;
-      const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
       const mega = index % 12 === 0;
       const small = !mega && index % 3 === 0;
       const size = random(small ? .55 : 1.05, small ? .9 : mega ? 3.2 : 2.05) * (mega ? 1.35 : 1);
       const height = size * random(.8, 1.5);
+      let x = 0, z = 0;
+      for (let attempt = 0; attempt < 48; attempt++) {
+        const angle = randomSource() * Math.PI * 2;
+        const radius = 9 + Math.sqrt(randomSource()) * 45;
+        x = Math.cos(angle) * radius;
+        z = Math.sin(angle) * radius;
+        const clearSpawn = Math.hypot(x, z - 4) > size + 5.5;
+        const clearPod = Math.hypot(x + 3.2, z - 7) > size + 4.5;
+        const clearBlocks = blocks.every((block) => Math.hypot(x - block.root.position.x, z - block.root.position.z) > size * .72 + block.size * .72 + 1.4);
+        if (clearSpawn && clearPod && clearBlocks) break;
+      }
       const type = index % 4;
       const geometry = type === 0 ? new THREE.BoxGeometry(size, height, size * random(.8, 1.2), 1, 1, 1)
         : type === 1 ? new THREE.ConeGeometry(size * .65, height * 1.2, 5, 1)
@@ -581,7 +769,101 @@ function initializeGame() {
       block.puddle = mesh;
       puddles.push(mesh);
     }
+    function createGeyser(index) {
+      let x = 0, z = 0;
+      for (let attempt = 0; attempt < 48; attempt++) {
+        const angle = randomSource() * Math.PI * 2;
+        const radius = random(13, 53);
+        x = Math.cos(angle) * radius;
+        z = Math.sin(angle) * radius;
+        const clearBlocks = blocks.every((block) => Math.hypot(x - block.root.position.x, z - block.root.position.z) > block.size * .7 + 2.8);
+        const clearGeysers = geysers.every((geyser) => Math.hypot(x - geyser.root.position.x, z - geyser.root.position.z) > 5);
+        if (Math.hypot(x, z - 4) > 8 && Math.hypot(x + 3.2, z - 7) > 7 && clearBlocks && clearGeysers) break;
+      }
+      const root = new THREE.Group();
+      root.position.set(x, getTerrainHeight(x, z), z);
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(.92, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshPhysicalMaterial({ color: 0x7deaff, emissive: 0xff743d, emissiveIntensity: .65, transparent: true, opacity: .7, roughness: .18, metalness: .24 })
+      );
+      dome.position.y = .08;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.92, .075, 6, 24), new THREE.MeshBasicMaterial({ color: 0xff9a54, emissive: 0x7deaff }));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = .08;
+      const vent = new THREE.Mesh(new THREE.CylinderGeometry(.23, .42, .65, 8), new THREE.MeshStandardMaterial({ color: 0x28586a, emissive: 0x1ea4b7, emissiveIntensity: .8, metalness: .6, roughness: .28 }));
+      vent.position.y = .3;
+      vent.visible = false;
+      const target = new THREE.Group();
+      target.position.y = 1.1;
+      root.add(dome, ring, vent, target);
+      world.add(root);
+      return { root, dome, ring, vent, group: target, hp: 2.4, toughness: 2.4, alive: true, isGeyser: true, erupted: false, reward: 0, steamTimer: 0, index };
+    }
+    function buildFlora(theme) {
+      if (floraRoot) {
+        world.remove(floraRoot);
+        floraRoot.traverse((child) => { child.geometry?.dispose(); if (child.material) child.material.dispose(); });
+      }
+      floraRoot = new THREE.Group();
+      world.add(floraRoot);
+      floraMilestones.length = 0;
+      const thresholds = [.25, .5, .75, 1];
+      for (let tier = 0; tier < thresholds.length; tier++) {
+        const count = 8;
+        const plantMaterial = new THREE.MeshStandardMaterial({ color: theme.accent, emissive: theme.accent, emissiveIntensity: .72, roughness: .34, metalness: .12 });
+        const crystalMaterial = new THREE.MeshStandardMaterial({ color: 0xb9fff5, emissive: theme.accent, emissiveIntensity: 1.2, roughness: .18, metalness: .32 });
+        const plants = new THREE.InstancedMesh(new THREE.ConeGeometry(.2, .8, 5), plantMaterial, count);
+        const crystals = new THREE.InstancedMesh(new THREE.OctahedronGeometry(.24, 0), crystalMaterial, count);
+        plants.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        crystals.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        plants.frustumCulled = crystals.frustumCulled = false;
+        floraRoot.add(plants, crystals);
+        const positions = Array.from({ length: count }, () => {
+          const angle = random(0, Math.PI * 2);
+          const radius = random(12, 57);
+          return { x: Math.cos(angle) * radius, z: Math.sin(angle) * radius, y: 0, rotation: random(0, Math.PI * 2) };
+        });
+        for (const point of positions) point.y = getTerrainHeight(point.x, point.z);
+        floraMilestones.push({ threshold: thresholds[tier], plants, crystals, positions, growth: thresholds[tier] <= completed / Math.max(1, blocks.length) ? 1 : 0, unlocked: thresholds[tier] <= completed / Math.max(1, blocks.length) });
+      }
+    }
+    const floraTransform = new THREE.Object3D();
+    function updateFlora(delta) {
+      const progress = completed / Math.max(1, blocks.length);
+      for (const milestone of floraMilestones) {
+        if (progress >= milestone.threshold) milestone.unlocked = true;
+        if (milestone.unlocked) milestone.growth = Math.min(1, milestone.growth + delta * 1.8);
+        const t = milestone.growth;
+        const elastic = t < 1 ? 1 + Math.sin(t * Math.PI * 3) * .1 * (1 - t) : 1;
+        milestone.positions.forEach((point, index) => {
+          floraTransform.position.set(point.x, point.y + .4 * t, point.z);
+          floraTransform.rotation.set(0, point.rotation, 0);
+          floraTransform.scale.setScalar(Math.max(.001, t * elastic));
+          floraTransform.updateMatrix();
+          milestone.plants.setMatrixAt(index, floraTransform.matrix);
+          floraTransform.position.y = point.y + .2 * t;
+          floraTransform.rotation.set(elapsed * .18, point.rotation * .4, elapsed * .12);
+          floraTransform.scale.setScalar(Math.max(.001, t * elastic));
+          floraTransform.updateMatrix();
+          milestone.crystals.setMatrixAt(index, floraTransform.matrix);
+        });
+        milestone.plants.instanceMatrix.needsUpdate = true;
+        milestone.crystals.instanceMatrix.needsUpdate = true;
+      }
+      const theme = sectorColor(sector);
+      const warmth = progress * .2;
+      const horizon = new THREE.Color(theme.fog).lerp(new THREE.Color(0x9b827a), warmth);
+      if (scene.fog?.color) scene.fog.color.copy(horizon);
+      sky.material.uniforms.horizon.value.copy(horizon);
+    }
     function buildSector() {
+      if (meteor) {
+        world.remove(meteor.root);
+        meteor.root.traverse((child) => { child.geometry?.dispose(); if (child.material) child.material.dispose(); });
+        meteor = null;
+      }
+      $("bossMarker").style.display = "none";
+      nextMeteorAt = elapsed + 45;
       for (const block of blocks) {
         world.remove(block.root);
         block.root.traverse((child) => {
@@ -598,10 +880,21 @@ function initializeGame() {
         puddle.geometry.dispose();
         puddle.material.dispose();
       }
+      for (const geyser of geysers) {
+        world.remove(geyser.root);
+        geyser.root.traverse((child) => { child.geometry?.dispose(); if (child.material) child.material.dispose(); });
+      }
+      geysers.length = 0;
+      if (titan) {
+        world.remove(titan.root);
+        titan.root.traverse((child) => { child.geometry?.dispose(); if (child.material) child.material.dispose(); });
+        titan = null;
+      }
+      if (titanWave) { world.remove(titanWave); titanWave.geometry.dispose(); titanWave.material.dispose(); titanWave = null; }
       blocks.length = puddles.length = pickups.length = shards.length = 0;
       const theme = sectorColor(sector);
       scene.background = new THREE.Color(theme.sky);
-      scene.fog = new THREE.FogExp2(theme.fog, .0115);
+      scene.fog = new THREE.FogExp2(theme.fog, .0085);
       auroraMaterial.uniforms.color.value.setHex(theme.aurora);
       sky.material.uniforms.horizon.value.setHex(theme.fog);
       sky.material.uniforms.zenith.value.setHex(theme.sky);
@@ -620,6 +913,8 @@ function initializeGame() {
           block.puddle.userData.full = true;
         }
       }
+      for (let i = 0; i < 3; i++) geysers.push(createGeyser(i));
+      buildFlora(theme);
       completed = Math.min(completed, count);
       updateHud();
     }
@@ -627,10 +922,10 @@ function initializeGame() {
     buildSector();
     const landmarks = new THREE.Group();
     scene.add(landmarks);
-    let podRadar;
     const podBeacons = [];
     function buildLandmarks() {
       const pod = new THREE.Group();
+      podRoot = pod;
       pod.position.set(-3.2, getTerrainHeight(-3.2, 7) + .05, 7);
       const platform = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.5, .22, 32), new THREE.MeshStandardMaterial({ color: 0x29495b, metalness: .72, roughness: .3 }));
       platform.position.y = .12;
@@ -648,7 +943,20 @@ function initializeGame() {
       radar.position.y = 1.7;
       podRadar.add(mast, radar);
       podRadar.position.set(.9, .18, .3);
-      pod.add(platform, ring, body, windowMesh, podRadar);
+      orbitalRing = new THREE.Mesh(new THREE.TorusGeometry(2.85, .045, 5, 48), new THREE.MeshBasicMaterial({ color: 0x54f4ff, transparent: true, opacity: .8 }));
+      orbitalRing.rotation.x = Math.PI / 2;
+      orbitalRing.position.y = .3;
+      orbitalRing.visible = false;
+      orbitalTurret = new THREE.Group();
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(.13, .22, .9, 8), new THREE.MeshStandardMaterial({ color: 0x82eaff, emissive: 0x187c9b, emissiveIntensity: .8, metalness: .7, roughness: .24 }));
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.z = .38;
+      const turretBase = new THREE.Mesh(new THREE.CylinderGeometry(.45, .55, .25, 10), new THREE.MeshStandardMaterial({ color: 0x29495b, metalness: .72, roughness: .3 }));
+      turretBase.position.y = .25;
+      orbitalTurret.add(barrel, turretBase);
+      orbitalTurret.position.set(0, 2.1, 0);
+      orbitalTurret.visible = upgrades.orbital > 0;
+      pod.add(platform, ring, body, windowMesh, podRadar, orbitalRing, orbitalTurret);
       landmarks.add(pod);
       for (let i = 0; i < 4; i++) {
         const x = Math.cos(i * Math.PI / 2 + .4) * 2.15, z = 7 + Math.sin(i * Math.PI / 2 + .4) * 2.15;
@@ -708,6 +1016,8 @@ function initializeGame() {
     });
 
     const audio = createAudioEngine(() => toast("Audio Web indisponible sur ce navigateur"));
+    document.addEventListener("pointerdown", () => audio.start(), { once: true, capture: true });
+    document.addEventListener("touchstart", () => audio.start(), { once: true, capture: true, passive: true });
     audio.setMuted(muted);
     function startAudio() { audio.start(); }
     function sound(type) { audio.play(type, { meltActive, overdriveTime, comboCount, meltHeat }); }
@@ -770,9 +1080,32 @@ function initializeGame() {
       context.shadowBlur = 0;
     }
     function findTargets(maxCount, maxRange, includeBoss = true, omnidirectional = false) {
+      scene.updateMatrixWorld(true);
       forward.set(Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
       targetCandidates.length = 0;
       targetResult.length = 0;
+      if (includeBoss && titan?.alive) {
+        const cores = titan.cores.filter((core) => {
+          core.root.getWorldPosition(core.worldPosition || (core.worldPosition = new THREE.Vector3()));
+          return core.worldPosition.distanceTo(player.position) < maxRange + 12;
+        }).sort((a, b) => a.worldPosition.distanceToSquared(player.position) - b.worldPosition.distanceToSquared(player.position));
+        for (const core of cores) if (targetResult.length < maxCount) targetResult.push(core);
+      }
+      if (includeBoss && meteor?.alive && targetResult.length < maxCount) {
+        const dx = meteor.root.position.x - player.position.x, dz = meteor.root.position.z - player.position.z;
+        if (Math.hypot(dx, dz) < maxRange + 5) targetResult.push(meteor);
+      }
+      for (const geyser of geysers) {
+        if (!geyser.alive) continue;
+        const distance = Math.hypot(geyser.root.position.x - player.position.x, geyser.root.position.z - player.position.z);
+        if (distance < maxRange && targetResult.length < maxCount) {
+          geyser.targetScore = distance;
+          targetCandidates.push(geyser);
+        }
+      }
+      targetCandidates.sort((a, b) => a.targetScore - b.targetScore);
+      for (const geyser of targetCandidates) if (targetResult.length < maxCount) targetResult.push(geyser);
+      targetCandidates.length = 0;
       for (const block of blocks) {
         if (!block.alive) continue;
         const dx = block.root.position.x - player.position.x;
@@ -785,10 +1118,6 @@ function initializeGame() {
         }
       }
       targetCandidates.sort((a, b) => a.targetScore - b.targetScore);
-      if (includeBoss && meteor?.alive) {
-        const dx = meteor.root.position.x - player.position.x, dz = meteor.root.position.z - player.position.z;
-        if (Math.hypot(dx, dz) < maxRange + 5) targetResult.push(meteor);
-      }
       for (let i = 0; i < targetCandidates.length && targetResult.length < maxCount; i++) targetResult.push(targetCandidates[i]);
       return targetResult;
     }
@@ -844,6 +1173,7 @@ function initializeGame() {
       completed = Math.min(blocks.length, completed + 1);
       comboCount = comboTimer > 0 ? comboCount + 1 : 1;
       comboTimer = 5;
+      onMissionEvent("melt");
       makePuddle(block);
       block.puddle.material.opacity = .68;
       block.puddle.userData.full = true;
@@ -856,7 +1186,7 @@ function initializeGame() {
       pickup.position.copy(rewardPosition);
       pickup.scale.setScalar(1.3);
       world.add(pickup);
-      pickups.push({ mesh: pickup, reward: Math.ceil(block.reward * (comboCount >= 8 ? 3 : comboCount >= 4 ? 2 : comboCount >= 2 ? 1.5 : 1) * (1 + upgrades.magnet * .12) * (1 + discovered.size * .05) * (1 + solarCores * .5)), type: block.type, life: 0, starting: pickup.position.clone() });
+      pickups.push({ mesh: pickup, reward: Math.ceil(block.reward * (comboCount >= 8 ? 3 : comboCount >= 4 ? 2 : comboCount >= 2 ? 1.5 : 1.2) * (1 + upgrades.magnet * .12) * (1 + discovered.size * .05) * (1 + solarCores * .5)), type: block.type, life: 0, starting: pickup.position.clone() });
       shake = Math.max(shake, .17);
       emitParticles(center, 20, "spark");
       makeShockwave(new THREE.Vector3(block.root.position.x, block.root.position.y, block.root.position.z), 0x67eaff);
@@ -874,11 +1204,153 @@ function initializeGame() {
       const pickup = new THREE.Mesh(new THREE.OctahedronGeometry(.65, 1), new THREE.MeshStandardMaterial({ color: 0xf0c6ff, emissive: 0xc250ff, emissiveIntensity: 1.8, metalness: .5, roughness: .16 }));
       pickup.position.copy(center);
       world.add(pickup);
-      pickups.push({ mesh: pickup, reward: Math.ceil(220 * (1 + sector * .28) * (1 + upgrades.magnet * .12) * (1 + discovered.size * .05)), type: "Noyau météoritique", life: 0, starting: pickup.position.clone() });
+      pickups.push({ mesh: pickup, reward: Math.ceil(220 * (1 + sector * .28) * (1 + upgrades.magnet * .12) * (1 + discovered.size * .05)), type: "Noyau Solaire", life: 0, starting: pickup.position.clone() });
       shake = .7;
       sound("crack");
       $("bossMarker").style.display = "none";
       updateHud();
+    }
+    function eruptGeyser(geyser) {
+      if (geyser.erupted) return;
+      geyser.alive = false;
+      geyser.erupted = true;
+      geyser.dome.visible = false;
+      geyser.vent.visible = true;
+      geyser.ring.material.color.setHex(0x64efff);
+      geyser.vent.material.emissive.setHex(0xff8248);
+      geyser.vent.material.emissiveIntensity = 2;
+      const position = geyser.root.position.clone().add(new THREE.Vector3(0, 1, 0));
+      emitParticles(position, 30, "spark");
+      makeShockwave(geyser.root.position, 0x7deaff);
+      sound("geyser");
+      onMissionEvent("geyser");
+      toast("GEYSER THERMIQUE ACTIVÉ · DASH RECHARGÉ");
+      updateHud();
+    }
+    function spawnTitan() {
+      if (titan?.alive) return;
+      const root = new THREE.Group();
+      root.position.set(0, getTerrainHeight(0, 0), 0);
+      const ice = new THREE.MeshStandardMaterial({ color: 0x101d32, emissive: 0x063e60, emissiveIntensity: .7, metalness: .48, roughness: .2, flatShading: true });
+      const armor = new THREE.MeshStandardMaterial({ color: 0x203c50, emissive: 0x0b7f9e, emissiveIntensity: .58, metalness: .62, roughness: .25, flatShading: true });
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(1.25, 2.6, 5, 8), ice);
+      body.position.y = 3.15;
+      const head = new THREE.Mesh(new THREE.IcosahedronGeometry(.95, 1), armor);
+      head.position.y = 5.45;
+      const leftArm = new THREE.Mesh(new THREE.CapsuleGeometry(.62, 2.1, 4, 7), ice);
+      leftArm.position.set(-2.05, 3.35, 0);
+      leftArm.rotation.z = -.28;
+      const rightArm = leftArm.clone();
+      rightArm.position.x = 2.05;
+      rightArm.rotation.z = .28;
+      const leftLeg = new THREE.Mesh(new THREE.CapsuleGeometry(.68, 1.75, 4, 7), armor);
+      leftLeg.position.set(-.78, 1.2, 0);
+      const rightLeg = leftLeg.clone();
+      rightLeg.position.x = .78;
+      root.add(body, head, leftArm, rightArm, leftLeg, rightLeg);
+      const cores = [];
+      for (const [x, y, z] of [[0, 3.7, 1.05], [-1.6, 3.4, .55], [1.6, 3.4, .55]]) {
+        const coreMesh = new THREE.Mesh(new THREE.OctahedronGeometry(.48, 1), new THREE.MeshStandardMaterial({ color: 0x74f4ff, emissive: 0x23d9ff, emissiveIntensity: 2, metalness: .4, roughness: .12 }));
+        coreMesh.position.set(x, y, z);
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(.68, .045, 6, 20), new THREE.MeshBasicMaterial({ color: 0x83f7ff, transparent: true, opacity: .8 }));
+        halo.position.copy(coreMesh.position);
+        root.add(coreMesh, halo);
+        cores.push({ root: coreMesh, group: coreMesh, halo, hp: 15 + sector * 1.5, toughness: 15 + sector * 1.5, alive: true, isTitanCore: true });
+      }
+      root.traverse((child) => { if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; } });
+      world.add(root);
+      titan = { root, cores, alive: true, waveTimer: 4, telegraph: 0, waveRadius: 0 };
+      titanWave = new THREE.Mesh(new THREE.RingGeometry(.8, 1, 48), new THREE.MeshBasicMaterial({ color: 0x8beaff, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }));
+      titanWave.rotation.x = -Math.PI / 2;
+      titanWave.position.set(0, getTerrainHeight(0, 0) + .16, 0);
+      titanWave.visible = false;
+      world.add(titanWave);
+      $("bossMarker").textContent = "TITAN DE GLACE · NOYAUX ACTIFS";
+      $("bossMarker").style.display = "block";
+      $("shockFlash").style.opacity = ".95";
+      flashTimer = .55;
+      shake = .9;
+      emitParticles(root.position.clone().add(new THREE.Vector3(0, 2, 0)), 42, "spark");
+      sound("boss");
+      haptic(55);
+      toast("TITAN DE GLACE · VISEZ LES TROIS NOYAUX");
+    }
+    function releaseTitanCore(core) {
+      if (!core.alive) return;
+      core.alive = false;
+      core.root.visible = false;
+      core.halo.visible = false;
+      emitParticles(core.root.getWorldPosition(new THREE.Vector3()), 20, "spark");
+      makeShockwave(core.root.getWorldPosition(new THREE.Vector3()), 0x6ceeff);
+      sound("crack");
+      if (!titan.cores.some((item) => item.alive)) {
+        titan.alive = false;
+        const center = titan.root.position.clone().add(new THREE.Vector3(0, 4, 0));
+        for (let i = 0; i < 32; i++) makeShard(center, { ice: 0x79efff, accent: 0x38bfff }, 1.7);
+        const reward = new THREE.Mesh(new THREE.IcosahedronGeometry(.85, 1), new THREE.MeshStandardMaterial({ color: 0xffe6a8, emissive: 0xffaa37, emissiveIntensity: 2.2, metalness: .54, roughness: .14 }));
+        reward.position.copy(center);
+        world.add(reward);
+        pickups.push({ mesh: reward, reward: Math.ceil(900 * (1 + sector * .3) * (1 + solarCores * .5)), type: "Couronne de Glace Légendaire", life: 0, starting: reward.position.clone() });
+        for (let i = 0; i < 6; i++) {
+          const orb = new THREE.Mesh(new THREE.SphereGeometry(.19, 8, 6), new THREE.MeshBasicMaterial({ color: 0x8af5ff }));
+          orb.position.copy(center).add(new THREE.Vector3(random(-3, 3), random(-1, 2), random(-3, 3)));
+          world.add(orb);
+          pickups.push({ mesh: orb, reward: Math.ceil(70 * (1 + sector * .2)), type: null, life: 0, starting: orb.position.clone() });
+        }
+        titanWave.visible = false;
+        toast("TITAN VAINCU · RELIQUE LÉGENDAIRE");
+        sound("boss");
+        haptic(70);
+      } else {
+        toast(`NOYAU DU TITAN DÉTRUIT · ${titan.cores.filter((item) => item.alive).length} RESTANT(S)`);
+      }
+      updateHud();
+    }
+    function updateTitan(delta) {
+      if (!titan) return;
+      if (!titan.alive) {
+        world.remove(titan.root);
+        titan.root.traverse((child) => { child.geometry?.dispose(); if (child.material) child.material.dispose(); });
+        titan = null;
+        $("bossMarker").style.display = "none";
+        updateHud();
+        return;
+      }
+      titan.root.rotation.y = Math.sin(elapsed * .45) * .12;
+      for (const core of titan.cores) if (core.alive) {
+        core.root.rotation.y += delta * 1.5;
+        core.halo.rotation.z += delta * .7;
+      }
+      if (titan.telegraph > 0) {
+        titan.telegraph -= delta;
+        const progress = 1 - Math.max(0, titan.telegraph) / 1.2;
+        titanWave.visible = true;
+        titanWave.scale.setScalar(.3 + progress * 13);
+        titanWave.material.opacity = .78 * (1 - progress * .45);
+        if (titan.telegraph <= 0) {
+          titanWave.visible = false;
+          const dx = player.position.x - titan.root.position.x, dz = player.position.z - titan.root.position.z;
+          if (Math.hypot(dx, dz) < 14 && dashDuration <= 0) {
+            const distance = Math.max(.001, Math.hypot(dx, dz));
+            player.position.x += dx / distance * 4;
+            player.position.z += dz / distance * 4;
+            shake = Math.max(shake, .32);
+            haptic(35);
+            toast("ONDE DE GIVRE · ESQUIVEZ AVEC DASH");
+          }
+          makeShockwave(titan.root.position, 0x71dcff);
+        }
+      } else {
+        titan.waveTimer -= delta;
+        if (titan.waveTimer <= 0) {
+          titan.telegraph = 1.2;
+          titan.waveTimer = 5.5;
+          titanWave.scale.setScalar(.3);
+          titanWave.material.opacity = .85;
+          titanWave.visible = true;
+          toast("ONDE DE GIVRE · DASH !");
+        }
+      }
     }
     function meltTargets(delta, targetList, strength = 1) {
       const plasma = overdriveTime > 0;
@@ -889,15 +1361,23 @@ function initializeGame() {
       let beamIndex = 0;
       for (const targetBlock of targetList) {
         const block = targetBlock;
-        if (targetBlock.isMeteor) {
+        if (targetBlock.isMeteor || targetBlock.isTitanCore) {
           targetBlock.root.getWorldPosition(endPos);
-          endPos.y += .8;
+          endPos.y += targetBlock.isMeteor ? .8 : 0;
         } else targetBlock.group.getWorldPosition(endPos);
         targetPos.copy(endPos);
         if (strength >= .9 && beamIndex < beams.length) placeBeam(beams[beamIndex++], startPos, endPos, plasma);
         const rate = block.isMeteor ? heat * .74 : heat;
         block.hp -= delta * rate / block.toughness;
-        if (!block.isMeteor) {
+        if (block.isTitanCore) {
+          block.root.material.emissiveIntensity = 1.8 + Math.sin(elapsed * 18) * .5;
+          block.root.scale.setScalar(Math.max(.45, block.hp / block.toughness));
+          if (block.hp <= 0) releaseTitanCore(block);
+        } else if (block.isGeyser) {
+          block.dome.material.emissiveIntensity = 1.1 + Math.sin(elapsed * 15) * .5;
+          block.dome.scale.setScalar(Math.max(.3, block.hp / block.toughness));
+          if (block.hp <= 0) eruptGeyser(block);
+        } else if (!block.isMeteor) {
           const ratio = clamp(block.hp / block.toughness, .035, 1);
           const scale = Math.cbrt(ratio);
           block.root.scale.setScalar(scale);
@@ -916,7 +1396,7 @@ function initializeGame() {
           block.ice.material.emissiveIntensity = 1.2 + Math.sin(elapsed * 18) * .35;
           if (block.hp < 0) releaseMeteor();
         }
-        if (!block.isMeteor && block.hp <= 0) releaseBlock(block);
+        if (!block.isMeteor && !block.isTitanCore && !block.isGeyser && block.hp <= 0) releaseBlock(block);
         if (!block.alive && strength >= .9 && beamIndex > 0) hideBeams([beams[Math.min(beamIndex - 1, beams.length - 1)]]);
         if (overdriveTime <= 0) overdrive = Math.min(100, overdrive + delta * 11 * strength);
       }
@@ -925,7 +1405,9 @@ function initializeGame() {
       heatTimer -= delta;
       if (heatTimer <= 0 && targetList.length) {
         for (const block of targetList) {
-          particlePosition.set(block.root.position.x, block.root.position.y + block.height * .55, block.root.position.z);
+          if (block.isMeteor || block.isTitanCore) block.root.getWorldPosition(particlePosition);
+          else block.group.getWorldPosition(particlePosition);
+          particlePosition.y += block.height ? block.height * .08 : .5;
           emitParticles(particlePosition, 3);
         }
         heatTimer = .09;
@@ -999,6 +1481,17 @@ function initializeGame() {
           meteor.root.position.y = meteor.base + 1.75;
           meteor.falling = false;
           makeShockwave(new THREE.Vector3(meteor.root.position.x, meteor.base, meteor.root.position.z));
+          const crater = new THREE.Mesh(new THREE.CircleGeometry(2.2, 32), new THREE.MeshStandardMaterial({ color: 0x18283a, emissive: 0x492c72, emissiveIntensity: .46, roughness: .32, metalness: .38, transparent: true, opacity: .8, polygonOffset: true, polygonOffsetFactor: -1 }));
+          crater.rotation.x = -Math.PI / 2;
+          crater.position.set(meteor.root.position.x, meteor.base + .035, meteor.root.position.z);
+          const craterRim = new THREE.Mesh(new THREE.TorusGeometry(2.12, .09, 6, 40), new THREE.MeshBasicMaterial({ color: 0xb85cff, transparent: true, opacity: .75 }));
+          craterRim.rotation.x = Math.PI / 2;
+          craterRim.position.copy(crater.position);
+          crater.userData.rings = [craterRim];
+          crater.userData.full = true;
+          craterRim.userData.baseScale = 1;
+          world.add(crater, craterRim);
+          puddles.push(crater);
           emitParticles(meteor.root.position, 25, "spark");
           haptic(40);
         }
@@ -1028,6 +1521,57 @@ function initializeGame() {
         shake = Math.max(0, shake - delta * 1.8);
       }
       camera.lookAt(cameraTarget);
+    }
+    function resolveCollisions() {
+      const playerRadius = .48;
+      const separate = (x, z, radius) => {
+        let dx = player.position.x - x;
+        let dz = player.position.z - z;
+        let distance = Math.hypot(dx, dz);
+        const minimum = playerRadius + radius;
+        if (distance >= minimum) return;
+        if (distance < .001) { dx = 1; dz = 0; distance = 1; }
+        const push = minimum - distance;
+        player.position.x += dx / distance * push;
+        player.position.z += dz / distance * push;
+      };
+      for (const block of blocks) {
+        if (block.alive) separate(block.root.position.x, block.root.position.z, block.size * .52 * block.root.scale.x);
+      }
+      for (const geyser of geysers) separate(geyser.root.position.x, geyser.root.position.z, geyser.erupted ? .85 : .95);
+      if (meteor?.alive && !meteor.falling) separate(meteor.root.position.x, meteor.root.position.z, 1.65);
+      if (titan?.alive) separate(titan.root.position.x, titan.root.position.z, 3.2);
+      const distance = Math.hypot(player.position.x, player.position.z);
+      if (distance > 66) {
+        player.position.x = player.position.x / distance * 66;
+        player.position.z = player.position.z / distance * 66;
+      }
+      arenaBoundary.visible = distance > 59;
+      arenaBoundary.material.opacity = .18 + Math.min(.38, (distance - 59) * .055);
+    }
+    function updateGeysers(delta) {
+      geyserBoostTime = Math.max(0, geyserBoostTime - delta);
+      geyserJump = Math.max(0, geyserJump - delta);
+      for (const geyser of geysers) {
+        geyser.ring.rotation.z += delta * (geyser.erupted ? 1.4 : .25);
+        if (!geyser.erupted) continue;
+        geyser.vent.scale.y = .8 + Math.sin(elapsed * 9 + geyser.index) * .22;
+        geyser.steamTimer -= delta;
+        if (geyser.steamTimer <= 0) {
+          emitParticles(geyser.root.position.clone().add(new THREE.Vector3(0, random(1.3, 2.8), 0)), 4);
+          geyser.steamTimer = .18;
+        }
+        geyser.touchTimer = Math.max(0, (geyser.touchTimer || 0) - delta);
+        if (geyser.touchTimer <= 0 && Math.hypot(player.position.x - geyser.root.position.x, player.position.z - geyser.root.position.z) < 1.7) {
+          geyser.touchTimer = 4;
+          geyserBoostTime = 4;
+          geyserJump = 1;
+          dashCooldown = 0;
+          emitParticles(player.position.clone().add(new THREE.Vector3(0, 1, 0)), 14);
+          sound("power");
+          toast("BOOST THERMIQUE · VITESSE +45 % · DASH RECHARGÉ");
+        }
+      }
     }
     function updateDrones(delta) {
       for (let i = 0; i < drones.length; i++) {
@@ -1068,19 +1612,19 @@ function initializeGame() {
           createFloatingText(`+${item.reward} ⚡`);
           sound("collect");
           haptic(25);
-          const unique = !discovered.has(item.type);
-          if (Object.prototype.hasOwnProperty.call(relics, item.type)) relics[item.type]++;
+          const unique = item.type ? !discovered.has(item.type) : false;
+          if (item.type && Object.prototype.hasOwnProperty.call(relics, item.type)) relics[item.type]++;
           if (unique) discovered.add(item.type);
-          const phrase = ({
-            "Cristal néon": "Cristal néon récupéré",
-            "Cœur de réacteur doré": "Cœur de réacteur doré récupéré",
-            "Artefact alien": "Artefact alien récupéré",
-            "Créature cryogénisée": "Créature cryogénisée récupérée",
-            "Module quantique": "Module quantique récupéré",
-            "Graine stellaire": "Graine stellaire récupérée",
-            "Relique ancienne": "Relique ancienne récupérée",
-            "Noyau météoritique": "Noyau météoritique récupéré"
-          })[item.type] || `${item.type} récupéré`;
+          const phrase = item.type ? ({
+            "Cristal Quantique": "Cristal quantique récupéré",
+            "Cœur de Réacteur Doré": "Cœur de réacteur doré récupéré",
+            "Fossile Alien Bioluminescent": "Fossile alien bioluminescent récupéré",
+            "Cube Ancien Runique": "Cube ancien runique récupéré",
+            "Créature Cryogénisée": "Créature cryogénisée récupérée",
+            "Noyau Solaire": "Noyau solaire récupéré",
+            "Module IA Flottant": "Module IA flottant récupéré",
+            "Couronne de Glace Légendaire": "Couronne de glace légendaire récupérée"
+          })[item.type] || `${item.type} récupéré` : "Orbe énergétique récupéré";
           toast(`${phrase} · +${item.reward} ⚡`);
           world.remove(item.mesh);
           item.mesh.geometry.dispose();
@@ -1125,25 +1669,34 @@ function initializeGame() {
     }
     function update(delta) {
       elapsed += delta;
+      if (!started) cameraYaw += delta * .14;
       radarTimer -= delta;
       if (radarTimer <= 0) {
         drawRadar();
         radarTimer = .12;
       }
       dashDuration = Math.max(0, dashDuration - delta);
-      dashCooldown = Math.max(0, dashCooldown - delta);
-      novaCooldown = Math.max(0, novaCooldown - delta);
+      const podDistance = Math.hypot(player.position.x + 3.2, player.position.z - 7);
+      const podRecharge = upgrades.orbital > 0 && podDistance < 2.85 ? 2 : 1;
+      dashCooldown = Math.max(0, dashCooldown - delta * podRecharge);
+      novaCooldown = Math.max(0, novaCooldown - delta * podRecharge);
+      const dashCooldownMax = Math.max(1.6, 3.2 - upgrades.speed * .12);
+      $("dashButton").style.setProperty("--cooldown", `${dashCooldown / dashCooldownMax * 360}deg`);
+      $("novaButton").style.setProperty("--cooldown", `${novaCooldown / 9 * 360}deg`);
+      $("dashButton").classList.toggle("cooling", dashCooldown > 0);
+      $("novaButton").classList.toggle("cooling", novaCooldown > 0);
       $("dashButton").textContent = dashCooldown > 0 ? `DASH ${dashCooldown.toFixed(1)}` : "DASH";
       $("novaButton").textContent = novaCooldown > 0 ? `NOVA ${novaCooldown.toFixed(1)}` : "NOVA";
       if (challengeStartedAt && challengeMode) {
         const time = Math.max(0, performance.now() - challengeStartedAt);
-        $("challengeTime").textContent = formatTime(time);
+        $("challengeTime").textContent = formatTime(time, true);
         if (completed === blocks.length && pickups.length === 0) {
           challengeStartedAt = 0;
-          const recordKey = `cryomelt-daily-${new Date().toISOString().slice(0, 10)}`;
+          challengeMode = false;
+          randomSource = Math.random;
           try {
-            const previous = Number(localStorage.getItem(recordKey)) || Infinity;
-            if (time < previous) localStorage.setItem(recordKey, String(Math.floor(time)));
+            const previous = Number(localStorage.getItem(challengeRecordKey)) || Infinity;
+            if (time < previous) localStorage.setItem(challengeRecordKey, String(Math.floor(time)));
             $("challengeRecord").textContent = formatTime(Math.min(time, previous));
           } catch {
             $("challengeRecord").textContent = formatTime(time);
@@ -1153,11 +1706,12 @@ function initializeGame() {
       }
       comboTimer = Math.max(0, comboTimer - delta);
       if (!comboTimer) comboCount = 0;
-      const comboMultiplier = comboCount >= 8 ? 3 : comboCount >= 4 ? 2 : comboCount >= 2 ? 1.5 : 1;
-      $("comboMeter").dataset.combo = `x${comboMultiplier}`;
+      const comboMultiplier = comboCount >= 8 ? 3 : comboCount >= 4 ? 2 : comboCount >= 2 ? 1.5 : 1.2;
+      $("comboMeter").dataset.combo = `x${comboMultiplier.toFixed(1)}`;
       $("comboMeter").style.setProperty("--charge", `${overdrive * 3.6}deg`);
       auroraMaterial.uniforms.time.value = elapsed;
       sky.material.uniforms.time.value = elapsed;
+      updateFlora(delta);
       if (podRadar) podRadar.rotation.y += delta * 1.4;
       for (let i = 0; i < podBeacons.length; i++) {
         const pulse = .65 + Math.sin(elapsed * 4 + i * Math.PI / 2) * .3;
@@ -1179,16 +1733,24 @@ function initializeGame() {
         snowAttributes.setX(i, snowAttributes.getX(i) + Math.sin(elapsed + i) * delta * .08);
       }
       snowAttributes.needsUpdate = true;
-      const forwardMove = (keys.has("KeyW") || keys.has("KeyZ") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) - joystickY;
-      const sideMove = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("KeyQ") || keys.has("ArrowLeft") ? 1 : 0) + joystickX;
+      const forwardMove = started ? (keys.has("KeyW") || keys.has("KeyZ") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) - joystickY : 0;
+      const sideMove = started ? (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("KeyQ") || keys.has("ArrowLeft") ? 1 : 0) + joystickX : 0;
       const boost = dashDuration > 0;
+      const baseFov = innerWidth < innerHeight ? 68 : 60;
+      const dashFov = boost ? baseFov + 7 : baseFov;
+      if (camera.fov !== dashFov) {
+        camera.fov = dashFov;
+        camera.updateProjectionMatrix();
+      }
       const speed = (4.6 + upgrades.speed * .72) * (boost ? 2.45 : 1);
-      const actualSpeed = speed * (overdriveTime > 0 ? 1.35 : 1);
+      const actualSpeed = speed * (overdriveTime > 0 ? 1.35 : 1) * (geyserBoostTime > 0 ? 1.45 : 1);
       const dx = (Math.sin(cameraYaw) * forwardMove + Math.cos(cameraYaw) * sideMove) * actualSpeed * delta;
       const dz = (-Math.cos(cameraYaw) * forwardMove + Math.sin(cameraYaw) * sideMove) * actualSpeed * delta;
-      player.position.x = clamp(player.position.x + dx, -77, 77);
-      player.position.z = clamp(player.position.z + dz, -77, 77);
-      player.position.y = getTerrainHeight(player.position.x, player.position.z) + (forwardMove || sideMove ? Math.abs(Math.sin(elapsed * 8)) * .045 : 0);
+      player.position.x += dx;
+      player.position.z += dz;
+      resolveCollisions();
+      const jumpHeight = geyserJump > 0 ? Math.sin((1 - geyserJump) * Math.PI) * 1.3 : 0;
+      player.position.y = getTerrainHeight(player.position.x, player.position.z) + jumpHeight + (forwardMove || sideMove ? Math.abs(Math.sin(elapsed * 8)) * .045 : 0);
       if (forwardMove || sideMove) {
         footTimer -= delta;
         if (footTimer <= 0) {
@@ -1196,12 +1758,14 @@ function initializeGame() {
           emitParticles(footPosition, 1);
           footTimer = .12;
         }
-        player.rotation.y = Math.atan2(-dx, -dz);
+        player.rotation.y = Math.atan2(dx, dz);
         torso.rotation.z = clamp(-sideMove * .1, -.13, .13);
         leftLeg.rotation.x = Math.sin(elapsed * 8) * .22;
         rightLeg.rotation.x = -leftLeg.rotation.x;
       } else {
-        player.rotation.y += ( -cameraYaw - player.rotation.y) * Math.min(1, delta * 4);
+        const idleAngle = cameraYaw + Math.PI;
+        const angleDelta = Math.atan2(Math.sin(idleAngle - player.rotation.y), Math.cos(idleAngle - player.rotation.y));
+        player.rotation.y += angleDelta * Math.min(1, delta * 4);
         torso.rotation.z *= .88;
         leftLeg.rotation.x *= .84;
         rightLeg.rotation.x *= .84;
@@ -1226,6 +1790,7 @@ function initializeGame() {
         overdrive = 100;
         document.body.classList.add("overdrive");
         toast("OVERDRIVE PLASMA · 6 SECONDES");
+        onMissionEvent("overdrive");
         sound("power");
         shake = .2;
       }
@@ -1237,44 +1802,69 @@ function initializeGame() {
         const targetCount = 1 + Math.min(3, Math.floor((upgrades.range - 1) / 2));
         const targets = findTargets(targetCount, range);
         if (targets.length) {
-          const dxTo = targets[0].root.position.x - player.position.x;
-          const dzTo = targets[0].root.position.z - player.position.z;
-          const aimAngle = Math.atan2(-dxTo, -dzTo);
+          scene.updateMatrixWorld(true);
+          if (targets[0].isMeteor || targets[0].isTitanCore) targets[0].root.getWorldPosition(endPos);
+          else targets[0].group.getWorldPosition(endPos);
+          const dxTo = endPos.x - player.position.x;
+          const dzTo = endPos.z - player.position.z;
+          const aimAngle = Math.atan2(dxTo, dzTo);
           const angleDelta = Math.atan2(Math.sin(aimAngle - player.rotation.y), Math.cos(aimAngle - player.rotation.y));
           player.rotation.y += angleDelta * Math.min(1, delta * 8);
+          targetLockRing.position.copy(endPos);
+          targetLockRing.scale.setScalar(targets[0].size ? Math.max(.8, targets[0].size * .4) : 1);
+          targetLockRing.material.opacity = .66 + Math.sin(elapsed * 8) * .18;
+          targetLockRing.visible = true;
           meltTargets(delta, targets);
           tool.rotation.z = Math.sin(elapsed * 32) * .035;
-        } else hideBeams();
-        if (orbitalBeamTime > 0) {
-          orbitalBeamTime = Math.max(0, orbitalBeamTime - delta);
-          if (!orbitalBeamTime) hideBeams([beams[4]]);
+        } else { hideBeams(); targetLockRing.visible = false; }
+      } else {
+        hideBeams(beams.slice(0, 4));
+        targetLockRing.visible = false;
+      }
+      if (orbitalBeamTime > 0) {
+        orbitalBeamTime = Math.max(0, orbitalBeamTime - delta);
+        if (!orbitalBeamTime) hideBeams([beams[4]]);
+      }
+      if (started && upgrades.orbital) {
+        orbitalCooldown -= delta;
+        const target = findTargets(1, 100, true, true)[0];
+        if (target && orbitalTurret && podRoot) {
+          target.isMeteor ? target.root.getWorldPosition(endPos) : target.group.getWorldPosition(endPos);
+          const dxToPod = endPos.x - podRoot.position.x, dzToPod = endPos.z - podRoot.position.z;
+          const turretAngle = Math.atan2(dxToPod, dzToPod);
+          const deltaAngle = Math.atan2(Math.sin(turretAngle - orbitalTurret.rotation.y), Math.cos(turretAngle - orbitalTurret.rotation.y));
+          orbitalTurret.rotation.y += deltaAngle * Math.min(1, delta * 3);
+          orbitalTurret.children[0].material.emissiveIntensity = .6 + (1 - clamp(orbitalCooldown / 16, 0, 1)) * 1.8;
         }
-        if (started && upgrades.orbital) {
-          orbitalCooldown -= delta;
-          if (orbitalCooldown <= 0) {
-            const target = findTargets(1, 100, true, true)[0];
-            if (target) {
-              scene.updateMatrixWorld(true);
-              if (target.isMeteor) target.root.getWorldPosition(endPos);
-              else target.group.getWorldPosition(endPos);
-              startPos.copy(endPos);
-              startPos.y += 48;
-              placeBeam(beams[4], startPos, endPos, true);
-              orbitalBeamTime = .42;
-              meltTargets(.45, [target], 8);
-              makeShockwave(endPos, 0x8c7bff);
-              toast("CANON ORBITAL · FRAPPE CONFIRMÉE");
-              sound("power");
-              shake = Math.max(shake, .24);
-            }
-            orbitalCooldown = 18;
+        if (orbitalCooldown <= 0) {
+          if (target) {
+            scene.updateMatrixWorld(true);
+            if (target.isMeteor) target.root.getWorldPosition(endPos);
+            else target.group.getWorldPosition(endPos);
+            startPos.copy(endPos);
+            startPos.y += 48;
+            meltTargets(.45, [target], 8);
+            hideBeams(beams.slice(0, 4));
+            placeBeam(beams[4], startPos, endPos, true);
+            orbitalBeamTime = .42;
+            makeShockwave(endPos, 0x8c7bff);
+            toast("CANON ORBITAL · FRAPPE CONFIRMÉE");
+            sound("orbital");
+            shake = Math.max(shake, .24);
           }
+          orbitalCooldown = 16;
         }
-      } else hideBeams();
+      }
       nozzle.material.color.setHex(overdriveTime > 0 ? 0xb785ff : upgrades.power >= 7 ? 0x7affed : 0x48ddff);
       sound("hum");
       updateDrones(delta);
       updatePickups(delta);
+      updateGeysers(delta);
+      if (started && completed === blocks.length && pickups.length === 0 && sector % 3 === 0 && titanSpawnedSector !== sector && !challengeMode) {
+        titanSpawnedSector = sector;
+        spawnTitan();
+      }
+      updateTitan(delta);
       const nearestRelic = blocks.find((block) => block.alive);
       if (nearestRelic) {
         scene.updateMatrixWorld(true);
@@ -1303,6 +1893,11 @@ function initializeGame() {
       }
       updateMeteor(delta);
       updateShockwave(delta);
+      if (ascensionTime > 0) {
+        ascensionTime = Math.max(0, ascensionTime - delta);
+        ascensionBeam.material.opacity = ascensionTime / 1.2 * .7;
+        if (!ascensionTime) ascensionBeam.visible = false;
+      }
       if (flashTimer > 0) {
         flashTimer -= delta;
         $("shockFlash").style.opacity = String(Math.max(0, flashTimer * 1.8));
@@ -1347,6 +1942,7 @@ function initializeGame() {
       lastTime = now;
       update(delta);
       renderer.render(scene, camera);
+      renderRelicScene(delta);
     }
     requestAnimationFrame(animate);
 
@@ -1360,32 +1956,61 @@ function initializeGame() {
       dashDuration = .28;
       dashCooldown = Math.max(1.6, 3.2 - upgrades.speed * .12);
       shake = Math.max(shake, .12);
-      sound("power");
+      emitParticles(player.position.clone().add(new THREE.Vector3(0, .7, 0)), 12);
+      sound("dash");
       haptic(20);
     }
     function useNova() {
       if (!started || novaCooldown > 0) return;
       novaCooldown = 9;
+      geyserJump = 1;
       const targets = findTargets(8, 15, true, true);
       if (targets.length) meltTargets(.35, targets, 8);
       makeShockwave(player.position, 0x64eaff);
       emitParticles(player.position, 36, "spark");
       shake = Math.max(shake, .34);
-      sound("power");
+      sound("nova");
       haptic(35);
     }
-    function formatTime(milliseconds) {
+    function formatTime(milliseconds, tenths = false) {
       const seconds = Math.floor(milliseconds / 1000);
-      return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}.${String(Math.floor(milliseconds % 1000 / 10)).padStart(2, "0")}`;
+      const base = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+      return tenths ? `${base}.${Math.floor(milliseconds % 1000 / 100)}` : base;
     }
     function startGame() {
       if (started) return;
       started = true;
+      geyserJump = 1;
       nextMeteorAt = Math.max(nextMeteorAt, elapsed + 45);
       $("startScreen").style.display = "none";
+      document.body.classList.remove("game-title");
       startAudio();
-      toast("EXPÉDITION LANCÉE · RELIQUES À DÉCOUVRIR");
+      if (!onboardingSeen) {
+        onboardingSeen = true;
+        document.body.classList.add("onboarding");
+        onboardingTimer = window.setTimeout(endOnboarding, 4000);
+        save();
+      }
+      const hasOfflineReward = pendingOfflineEnergy > 0;
+      if (hasOfflineReward) {
+        $("offlineEnergy").textContent = `${pendingOfflineEnergy.toLocaleString("fr-FR")} ⚡`;
+        $("offlineButton").textContent = `DRONES · +${pendingOfflineEnergy.toLocaleString("fr-FR")} ⚡`;
+        $("offlineButton").classList.remove("hidden");
+        energy += pendingOfflineEnergy;
+        pendingOfflineEnergy = 0;
+        save();
+        updateHud();
+      }
+      toast(hasOfflineReward ? "RÉCOLTE DES DRONES · ÉNERGIE AJOUTÉE" : "EXPÉDITION LANCÉE · RELIQUES À DÉCOUVRIR");
     }
+    let onboardingTimer = 0;
+    function endOnboarding() {
+      document.body.classList.remove("onboarding");
+      clearTimeout(onboardingTimer);
+    }
+    document.addEventListener("pointerdown", () => {
+      if (document.body.classList.contains("onboarding")) endOnboarding();
+    });
     playButton.disabled = false;
     playButton.textContent = "JOUER";
     $("playButton").addEventListener("click", startGame);
@@ -1411,6 +2036,7 @@ function initializeGame() {
           energy = 0;
           sector = 1;
           completed = 0;
+          titanSpawnedSector = 0;
           upgrades.power = 1;
           upgrades.range = 1;
           upgrades.drones = 0;
@@ -1428,12 +2054,47 @@ function initializeGame() {
         }
         try {
           localStorage.removeItem(saveKey);
+          localStorage.removeItem("cryomelt-save");
           location.reload();
         } catch {
           toast("Impossible de réinitialiser la sauvegarde locale");
         }
       }
     });
+    $("achievementGrid").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-claim]");
+      if (!button) return;
+      const id = button.dataset.claim;
+      const achievement = achievementData.find(([achievementId]) => achievementId === id);
+      if (!achievement || !achievements.has(id) || claimedAchievements.has(id)) return;
+      claimedAchievements.add(id);
+      energy += achievement[3];
+      save();
+      updateHud();
+      toast(`PRIME RÉCLAMÉE · +${achievement[3]} ⚡`);
+    });
+    $("codexGrid").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-relic]");
+      if (button && !button.disabled) inspectRelic(Number(button.dataset.relic));
+    });
+    $("relicCanvas").addEventListener("pointerdown", (event) => {
+      relicDragPointer = event.pointerId;
+      relicPointerX = event.clientX;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    });
+    $("relicCanvas").addEventListener("pointermove", (event) => {
+      if (relicDragPointer !== event.pointerId || !relicObject) return;
+      const dx = event.clientX - relicPointerX;
+      relicObject.rotation.y += dx * .012;
+      relicPointerX = event.clientX;
+    });
+    const releaseRelicPointer = (event) => {
+      if (relicDragPointer === event.pointerId) relicDragPointer = null;
+    };
+    $("relicCanvas").addEventListener("pointerup", releaseRelicPointer);
+    $("relicCanvas").addEventListener("pointercancel", releaseRelicPointer);
+    $("offlineCollect").addEventListener("click", () => overlayControls.close());
+    $("offlineButton").addEventListener("click", () => overlayControls.open("offlinePanel"));
     $("prestigeButton").addEventListener("click", () => {
       if (sector < 5) return;
       confirmationAction = "prestige";
@@ -1462,6 +2123,7 @@ function initializeGame() {
       buildSector();
       started = true;
       $("startScreen").style.display = "none";
+      document.body.classList.remove("game-title");
       startAudio();
       overlayControls.close();
       toast("DÉFI QUOTIDIEN · SECTEUR SYNCHRONISÉ");
@@ -1543,9 +2205,12 @@ function initializeGame() {
         energy -= cost;
         upgrades[key]++;
         coils.visible = upgrades.power >= 3;
+        makeShockwave(player.position, 0x7df4ff);
+        emitParticles(player.position.clone().add(new THREE.Vector3(0, 1, 0)), 18, "spark");
+        shake = Math.max(shake, .16);
         save();
         updateHud();
-        sound("power");
+        sound("upgrade");
         toast("MODULE INSTALLÉ · AMÉLIORATION ACTIVE");
       });
     }
@@ -1553,9 +2218,11 @@ function initializeGame() {
       button.addEventListener("click", () => {
         if (button.disabled) return;
         applySkin(button.dataset.skin);
+        makeShockwave(player.position, bot.suitMaterial.color.getHex());
+        emitParticles(player.position.clone().add(new THREE.Vector3(0, 1, 0)), 20, "spark");
         save();
         updateHud();
-        sound("power");
+        sound("upgrade");
         toast("ARMURE ÉQUIPÉE");
       });
     });
@@ -1572,7 +2239,11 @@ function initializeGame() {
       button.classList.toggle("selected", Number(button.dataset.laser) === laserColor);
     });
     $("nextSector").addEventListener("click", () => {
-      if (completed < blocks.length || pickups.length > 0) return;
+      if (completed < blocks.length || pickups.length > 0 || sector % 3 === 0 && (titanSpawnedSector !== sector || titan)) return;
+      ascensionBeam.position.set(-3.2, getTerrainHeight(-3.2, 7) + 18, 7);
+      ascensionBeam.visible = true;
+      ascensionTime = 1.2;
+      makeShockwave(new THREE.Vector3(-3.2, getTerrainHeight(-3.2, 7), 7), 0x8beeff);
       sector++;
       energy += 50 * sector;
       completed = 0;
@@ -1582,11 +2253,12 @@ function initializeGame() {
       buildSector();
       save();
       updateHud();
-      sound("power");
+      sound("takeoff");
       toast(`SECTEUR ${String(sector).padStart(2, "0")} · ${sectorColor(sector).name}`);
     });
 
     addEventListener("keydown", (event) => {
+      if (document.body.classList.contains("onboarding")) endOnboarding();
       if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) event.preventDefault();
       if (event.repeat || document.body.classList.contains("modal-open")
         || event.target instanceof Element && event.target.closest("button, input, select, .ui-modal")) return;
@@ -1606,6 +2278,10 @@ function initializeGame() {
       joystickX = joystickY = 0;
       $("dynamicStick").classList.remove("visible");
       setMelt(false);
+    });
+    addEventListener("pagehide", save);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) save();
     });
     renderer.domElement.addEventListener("contextmenu", (event) => event.preventDefault());
     const ignoreGameTouch = (event) => {
