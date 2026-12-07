@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#071724">
+  <link rel="icon" href="data:,">
+  <title>CryoMelt: Frozen Planet</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --ice: #a9efff;
+      --cyan: #54d9f5;
+      --panel: rgba(8, 24, 37, .82);
+      --line: rgba(166, 231, 255, .19);
+      --orange: #ff9a45;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; background: #071724; color: #effaff; }
+    canvas { display: block; position: fixed; inset: 0; touch-action: none; }
+    button { font: inherit; color: inherit; }
+    #hud { position: fixed; inset: 0; pointer-events: none; }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, .24), inset 0 1px rgba(255,255,255,.035);
+      backdrop-filter: blur(12px);
+    }
+    #brand { position: absolute; top: max(17px, env(safe-area-inset-top)); left: 18px; padding: 11px 15px; }
+    #brand strong { display: block; font-size: 13px; letter-spacing: .19em; }
+    #brand span { color: #8faebb; font-size: 10px; letter-spacing: .13em; }
+    #stats { position: absolute; top: max(17px, env(safe-area-inset-top)); right: 18px; display: flex; gap: 9px; }
+    .stat { min-width: 90px; padding: 11px 14px; }
+    .stat small, .eyebrow { display: block; color: #8faebb; font-size: 9px; font-weight: 700; letter-spacing: .15em; }
+    .stat strong { display: block; margin-top: 3px; font-size: 17px; }
+    #progressBox { position: absolute; top: 82px; left: 50%; width: min(330px, 52vw); transform: translateX(-50%); padding: 11px 14px 12px; }
+    #progressText { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    #progressText strong { font-size: 11px; letter-spacing: .1em; }
+    #progressText span { color: var(--ice); font-size: 12px; font-weight: 800; }
+    .track { height: 6px; overflow: hidden; border-radius: 8px; background: rgba(173, 226, 242, .13); }
+    #progressBar { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #39bddc, #c0f7ff); box-shadow: 0 0 12px #69e5ff; transition: width .2s; }
+    #help { position: absolute; left: 18px; bottom: 20px; padding: 10px 13px; color: #b6cbd3; font-size: 10px; line-height: 1.6; }
+    #help b { color: #effaff; }
+    #actions { position: absolute; right: 18px; bottom: 20px; display: flex; gap: 9px; align-items: end; pointer-events: auto; }
+    .action {
+      min-height: 45px; padding: 0 15px; border: 1px solid var(--line); border-radius: 12px;
+      background: var(--panel); backdrop-filter: blur(12px); cursor: pointer; font-size: 11px; font-weight: 800;
+      letter-spacing: .07em; transition: transform .15s, background .15s;
+    }
+    .action:hover { transform: translateY(-2px); background: rgba(27, 62, 79, .94); }
+    #meltButton { min-width: 123px; min-height: 59px; border-color: rgba(255, 164, 83, .55); background: linear-gradient(135deg, #e56830, #b83d25); box-shadow: 0 0 24px rgba(238, 102, 47, .24); font-size: 14px; }
+    #meltButton.active { background: linear-gradient(135deg, #ffae57, #e25229); box-shadow: 0 0 30px rgba(255, 131, 57, .5); }
+    #nextSector { display: none; border-color: rgba(121, 255, 197, .42); background: rgba(14, 89, 77, .87); }
+    #toast { position: absolute; top: 145px; left: 50%; transform: translate(-50%, -8px); opacity: 0; padding: 10px 17px; font-size: 12px; font-weight: 700; transition: .25s; }
+    #toast.show { transform: translate(-50%, 0); opacity: 1; }
+    #crosshair { position: absolute; left: 50%; top: 50%; width: 17px; height: 17px; transform: translate(-50%,-50%); opacity: .8; }
+    #crosshair:before, #crosshair:after { content: ""; position: absolute; background: #d7f8ff; box-shadow: 0 0 5px #54d9f5; }
+    #crosshair:before { left: 8px; top: 2px; width: 1px; height: 13px; }
+    #crosshair:after { top: 8px; left: 2px; width: 13px; height: 1px; }
+    #upgradePanel {
+      display: none; position: absolute; right: 18px; bottom: 92px; width: min(330px, calc(100vw - 36px)); padding: 17px; pointer-events: auto;
+    }
+    #upgradePanel.open { display: block; }
+    .panelHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .panelHead strong { font-size: 13px; letter-spacing: .12em; }
+    #closeUpgrades { padding: 4px 8px; background: transparent; border: 0; cursor: pointer; color: #a5bec8; }
+    .upgrade { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid rgba(166,231,255,.1); }
+    .upgrade b { display: block; font-size: 11px; }
+    .upgrade small { display: block; margin-top: 4px; color: #8faebb; font-size: 9px; }
+    .buy { flex: 0 0 auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: rgba(56, 127, 149, .27); cursor: pointer; font-size: 10px; font-weight: 800; }
+    .buy:disabled { opacity: .42; cursor: default; }
+    #mobileControls { display: none; pointer-events: none; }
+    #joystick { position: absolute; left: max(20px, env(safe-area-inset-left)); bottom: max(25px, env(safe-area-inset-bottom)); width: 118px; height: 118px; border: 1px solid rgba(200,242,255,.28); border-radius: 50%; background: rgba(10,32,46,.42); pointer-events: auto; touch-action: none; }
+    #stick { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; transform: translate(-50%,-50%); border: 1px solid rgba(213,247,255,.55); border-radius: 50%; background: rgba(105,197,225,.42); box-shadow: inset 0 1px rgba(255,255,255,.3); }
+    #mobileHint { position: absolute; left: 22px; bottom: 154px; color: rgba(230,249,255,.57); font-size: 9px; letter-spacing: .1em; }
+    @media (pointer: coarse), (max-width: 700px) {
+      #mobileControls { display: block; }
+      #help { display: none; }
+      #joystick { bottom: max(24px, env(safe-area-inset-bottom)); }
+      #actions { bottom: max(24px, env(safe-area-inset-bottom)); right: max(15px, env(safe-area-inset-right)); }
+      #meltButton { min-width: 112px; }
+      #upgradeButton { min-width: 47px; padding: 0 11px; }
+      #brand { top: max(10px, env(safe-area-inset-top)); left: 10px; padding: 8px 10px; }
+      #brand strong { font-size: 10px; }
+      #brand span { font-size: 8px; }
+      #stats { top: max(10px, env(safe-area-inset-top)); right: 10px; gap: 5px; }
+      .stat { min-width: 66px; padding: 8px 9px; }
+      .stat small { font-size: 7px; }
+      .stat strong { font-size: 13px; }
+      #progressBox { top: 62px; width: min(270px, 58vw); padding: 8px 10px; }
+      #toast { top: 112px; white-space: nowrap; }
+      #upgradePanel { right: 10px; bottom: max(95px, calc(env(safe-area-inset-bottom) + 82px)); }
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div id="brand" class="panel"><strong>CRYOMELT</strong><span>FROZEN PLANET</span></div>
+    <div id="stats">
+      <div class="stat panel"><small>SECTEUR</small><strong id="sectorValue">01</strong></div>
+      <div class="stat panel"><small>ÉNERGIE</small><strong id="energyValue">0</strong></div>
+    </div>
+    <div id="progressBox" class="panel">
+      <div id="progressText"><strong>ZONE DÉGELÉE</strong><span id="progressValue">0%</span></div>
+      <div class="track"><div id="progressBar"></div></div>
+    </div>
+    <div id="crosshair"></div>
+    <div id="toast" class="panel"></div>
+    <div id="help" class="panel"><b>ZQSD / WASD</b> pour bouger · <b>souris</b> pour viser<br><b>clic gauche / espace</b> pour fondre · <b>Maj</b> propulseur</div>
+    <div id="mobileControls">
+      <div id="mobileHint">GLISSER POUR ORIENTER</div>
+      <div id="joystick"><div id="stick"></div></div>
+    </div>
+    <div id="actions">
+      <button id="upgradeButton" class="action">↑ AMÉLIORER</button>
+      <button id="nextSector" class="action">SECTEUR SUIVANT →</button>
+      <button id="meltButton" class="action">♨ FONDRE</button>
+    </div>
+    <section id="upgradePanel" class="panel">
+      <div class="panelHead"><strong>ATELIER DE TERRAIN</strong><button id="closeUpgrades" aria-label="Fermer">✕</button></div>
+      <div class="upgrade"><div><b>Puissance thermique</b><small id="powerLevel">Niveau 1 · fonte accélérée</small></div><button class="buy" id="buyPower"></button></div>
+      <div class="upgrade"><div><b>Zone de chaleur</b><small id="rangeLevel">Niveau 1 · cible unique</small></div><button class="buy" id="buyRange"></button></div>
+      <div class="upgrade"><div><b>Vitesse & propulseur</b><small id="speedLevel">Niveau 1 · déplacement</small></div><button class="buy" id="buySpeed"></button></div>
+    </section>
+  </div>
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
+
+    const $ = (id) => document.getElementById(id);
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x071724);
+    scene.fog = new THREE.FogExp2(0x102c3c, 0.012);
+    const camera = new THREE.PerspectiveCamera(61, innerWidth / innerHeight, 0.1, 260);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    document.body.prepend(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xb9edff, 0x182b3b, 1.7));
+    const moon = new THREE.DirectionalLight(0xbcecff, 2.2);
+    moon.position.set(-24, 35, 18);
+    scene.add(moon);
+    const warmLight = new THREE.PointLight(0xff7738, 0, 12);
+    scene.add(warmLight);
+
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(190, 190, 1, 1), new THREE.MeshStandardMaterial({ color: 0xc3e0e5, roughness: .92 }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -.12;
+    scene.add(ground);
+    const grid = new THREE.GridHelper(180, 36, 0x8dbbc7, 0xa4c6cf);
+    grid.position.y = -.105;
+    grid.material.transparent = true;
+    grid.material.opacity = .12;
+    scene.add(grid);
+
+    const starGeometry = new THREE.BufferGeometry();
+    const starPoints = [];
+    for (let i = 0; i < 460; i++) {
+      const a = Math.random() * Math.PI * 2, r = 65 + Math.random() * 95;
+      starPoints.push(Math.cos(a) * r, 18 + Math.random() * 58, Math.sin(a) * r);
+    }
+    starGeometry.setAttribute("position", new THREE.Float32BufferAttribute(starPoints, 3));
+    scene.add(new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xd5f6ff, size: .28, transparent: true, opacity: .78 })));
+
+    const auroraMaterial = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { time: { value: 0 } },
+      vertexShader: `varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+      fragmentShader: `varying vec2 vUv; uniform float time; void main(){float wave=sin(vUv.x*8.0+time*.28)*.12+sin(vUv.x*17.0-time*.2)*.07; float band=smoothstep(.02,.24,vUv.y+wave)*(1.0-smoothstep(.31,.72,vUv.y+wave)); float glow=sin(vUv.x*12.0+time*.35)*.5+.5; vec3 c=mix(vec3(.08,.85,.66),vec3(.18,.48,1.0),glow); gl_FragColor=vec4(c,band*(.12+glow*.16));}`
+    });
+    const aurora = new THREE.Mesh(new THREE.PlaneGeometry(150, 37, 1, 1), auroraMaterial);
+    aurora.position.set(0, 33, -66);
+    scene.add(aurora);
+
+    const random = (min, max) => min + Math.random() * (max - min);
+    const group = new THREE.Group();
+    scene.add(group);
+    const rocks = [];
+    const craterDetails = [];
+    const player = new THREE.Group();
+    const suit = new THREE.MeshStandardMaterial({ color: 0xf1f6ed, roughness: .48, metalness: .12 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x203c4a, roughness: .55, metalness: .3 });
+    const visor = new THREE.MeshStandardMaterial({ color: 0x40b8d2, emissive: 0x12677a, emissiveIntensity: .8, metalness: .75, roughness: .2 });
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(.43, .76, 4, 8), suit);
+    body.position.y = 1.12;
+    player.add(body);
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(.38, 12, 9), suit);
+    helmet.position.set(0, 1.92, -.06);
+    player.add(helmet);
+    const visorMesh = new THREE.Mesh(new THREE.SphereGeometry(.3, 12, 8, 0, Math.PI * 2, .22, 1.5), visor);
+    visorMesh.position.set(0, 1.92, -.34);
+    visorMesh.rotation.x = -.12;
+    player.add(visorMesh);
+    const backpack = new THREE.Mesh(new THREE.BoxGeometry(.52, .72, .3), dark);
+    backpack.position.set(0, 1.16, .43);
+    player.add(backpack);
+    const tool = new THREE.Group();
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(.09, .16, .78, 8), dark);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(.38, 1.3, -.55);
+    tool.add(barrel);
+    const nozzle = new THREE.Mesh(new THREE.SphereGeometry(.14, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff8945 }));
+    nozzle.position.set(.38, 1.3, -.97);
+    tool.add(nozzle);
+    player.add(tool);
+    player.position.set(0, 0, 4);
+    scene.add(player);
+
+    const blocks = [];
+    const puddles = [];
+    const raycaster = new THREE.Raycaster();
+    const aim = new THREE.Vector2(0, 0);
+    let sector = 1, energy = 0, meltActive = false, meltingTotal = 0;
+    let cameraYaw = 0, cameraPitch = .16, joystickX = 0, joystickY = 0;
+    let audioContext, humOsc, humGain, toastTimeout;
+    let lastTime = performance.now();
+    let elapsed = 0;
+    const keys = new Set();
+    const saved = (() => {
+      try { return JSON.parse(localStorage.getItem("cryomelt-save") || "{}"); } catch { return {}; }
+    })();
+    const upgrades = {
+      power: Math.max(1, Number(saved.power) || 1),
+      range: Math.max(1, Number(saved.range) || 1),
+      speed: Math.max(1, Number(saved.speed) || 1)
+    };
+    energy = Math.max(0, Number(saved.energy) || 0);
+    sector = Math.max(1, Number(saved.sector) || 1);
+    const costFor = (key) => 35 * upgrades[key] * (key === "range" ? 1.5 : 1);
+    function save() {
+      try { localStorage.setItem("cryomelt-save", JSON.stringify({ ...upgrades, energy: Math.floor(energy), sector })); } catch {}
+    }
+    function toast(message) {
+      $("toast").textContent = message;
+      $("toast").classList.add("show");
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => $("toast").classList.remove("show"), 2100);
+    }
+    function updateHud() {
+      const percent = meltingTotal ? Math.floor(meltingTotal * 100) : 0;
+      $("sectorValue").textContent = String(sector).padStart(2, "0");
+      $("energyValue").textContent = Math.floor(energy).toLocaleString("fr-FR");
+      $("progressValue").textContent = `${percent}%`;
+      $("progressBar").style.width = `${percent}%`;
+      $("nextSector").style.display = percent >= 100 ? "block" : "none";
+      $("powerLevel").textContent = `Niveau ${upgrades.power} · ${Math.round((1 + upgrades.power * .72) * 100)}% de puissance`;
+      $("rangeLevel").textContent = `Niveau ${upgrades.range} · rayon ${1 + (upgrades.range - 1) * 1.7} m`;
+      $("speedLevel").textContent = `Niveau ${upgrades.speed} · ${Math.round(6 + upgrades.speed * 1.5)} m/s`;
+      for (const key of ["power", "range", "speed"]) {
+        const button = $(`buy${key[0].toUpperCase()}${key.slice(1)}`);
+        const cost = Math.ceil(costFor(key));
+        button.textContent = `↑ ${cost} É`;
+        button.disabled = energy < cost;
+      }
+    }
+
+    function createIce() {
+      for (const old of blocks) {
+        group.remove(old.mesh);
+        group.remove(old.gem);
+        old.mesh.geometry.dispose();
+        old.mesh.material.dispose();
+        old.gem.geometry.dispose();
+        old.gem.material.dispose();
+      }
+      blocks.length = 0;
+      puddles.splice(0).forEach((p) => { group.remove(p); p.geometry.dispose(); p.material.dispose(); });
+      rocks.splice(0).forEach((rock) => {
+        group.remove(rock);
+        rock.geometry.dispose();
+        rock.material.dispose();
+      });
+      craterDetails.splice(0).forEach((detail) => {
+        group.remove(detail);
+        detail.geometry.dispose();
+        detail.material.dispose();
+      });
+      meltingTotal = 0;
+      const count = 33 + Math.min(20, sector * 2);
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const radius = 7 + Math.sqrt(Math.random()) * 47;
+        const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+        const size = random(1.05, 2.5) * (i % 7 === 0 ? 1.5 : 1);
+        const height = size * random(.8, 1.55);
+        const geo = new THREE.BoxGeometry(size, height, size * random(.78, 1.18), 1, 1, 1);
+        const iceMat = new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color().setHSL(.53 + random(-.025,.025), .55, .73),
+          roughness: .19, metalness: .05, transmission: .23, transparent: true, opacity: .76,
+          thickness: 1.2, ior: 1.31, clearcoat: .9, clearcoatRoughness: .1, flatShading: true
+        });
+        const mesh = new THREE.Mesh(geo, iceMat);
+        mesh.position.set(x, height / 2, z);
+        mesh.rotation.y = random(0, Math.PI);
+        group.add(mesh);
+        const itemType = i % 4;
+        const itemNames = ["cristal d’énergie", "relique extraterrestre", "moteur ancien", "créature cryogénisée"];
+        const itemGeometry = [
+          () => new THREE.OctahedronGeometry(size * .2, 0),
+          () => new THREE.TorusGeometry(size * .15, size * .055, 5, 9),
+          () => new THREE.CylinderGeometry(size * .13, size * .19, size * .38, 6),
+          () => new THREE.IcosahedronGeometry(size * .19, 0)
+        ];
+        const itemColor = itemType === 1 ? 0xffd77e : itemType === 2 ? 0xff9a55 : itemType === 3 ? 0x9bffc8 : 0x53f1ff;
+        const gemMat = new THREE.MeshStandardMaterial({ color: itemColor, emissive: itemColor, emissiveIntensity: 1.15, metalness: .35, roughness: .22 });
+        const gemGeo = itemGeometry[itemType]();
+        const gem = new THREE.Mesh(gemGeo, gemMat);
+        gem.position.set(x + random(-size * .18, size * .18), height * .48, z + random(-size * .18, size * .18));
+        if (itemType === 1) gem.rotation.x = Math.PI / 2;
+        group.add(gem);
+        gem.visible = false;
+        const type = itemNames[itemType];
+        const toughness = random(.8, 1.3) * (1 + (sector - 1) * .17);
+        blocks.push({ mesh, gem, size, height, toughness, hp: toughness, type, reward: Math.ceil(random(14, 28) * (1 + sector * .22)), alive: true });
+      }
+      for (let i = 0; i < 23; i++) {
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(random(.5, 1.8), 0), new THREE.MeshStandardMaterial({ color: 0x91abb1, roughness: .96, flatShading: true }));
+        const angle = random(0, Math.PI * 2), radius = random(11, 57);
+        rock.position.set(Math.cos(angle) * radius, .05, Math.sin(angle) * radius);
+        rock.scale.y = random(.25, .65);
+        group.add(rock);
+        rocks.push(rock);
+      }
+      for (let i = 0; i < 7; i++) {
+        const angle = random(0, Math.PI * 2), radius = random(13, 61), craterSize = random(2.5, 5);
+        const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+        const hollow = new THREE.Mesh(new THREE.CircleGeometry(craterSize, 12), new THREE.MeshBasicMaterial({ color: 0x7799a2, transparent: true, opacity: .24, depthWrite: false }));
+        hollow.rotation.x = -Math.PI / 2;
+        hollow.position.set(x, -.087, z);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(craterSize, .28, 4, 12), new THREE.MeshStandardMaterial({ color: 0xa2c3c9, roughness: .95, flatShading: true }));
+        rim.rotation.x = Math.PI / 2;
+        rim.position.set(x, -.035, z);
+        group.add(hollow, rim);
+        craterDetails.push(hollow, rim);
+      }
+      updateHud();
+    }
+    createIce();
+
+    function startAudio() {
+      if (audioContext) { if (audioContext.state === "suspended") audioContext.resume(); return; }
+      try {
+        audioContext = new AudioContext();
+        humOsc = audioContext.createOscillator();
+        humGain = audioContext.createGain();
+        humOsc.type = "sawtooth";
+        humOsc.frequency.value = 76;
+        humGain.gain.value = 0;
+        const filter = audioContext.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = 340;
+        humOsc.connect(filter).connect(humGain).connect(audioContext.destination);
+        humOsc.start();
+      } catch {}
+    }
+    function sound(type) {
+      if (!audioContext) return;
+      const now = audioContext.currentTime;
+      if (type === "hum") humGain.gain.setTargetAtTime(meltActive ? .025 : 0, now, .08);
+      else {
+        const osc = audioContext.createOscillator(), gain = audioContext.createGain();
+        osc.type = type === "crack" ? "triangle" : "sine";
+        osc.frequency.setValueAtTime(type === "crack" ? 210 : 880, now);
+        osc.frequency.exponentialRampToValueAtTime(type === "crack" ? 68 : 1320, now + .18);
+        gain.gain.setValueAtTime(.035, now);
+        gain.gain.exponentialRampToValueAtTime(.001, now + .24);
+        osc.connect(gain).connect(audioContext.destination);
+        osc.start(now); osc.stop(now + .25);
+      }
+    }
+
+    const beamMaterial = new THREE.MeshBasicMaterial({ color: 0xff813c, transparent: true, opacity: .88 });
+    const beamGeo = new THREE.CylinderGeometry(.055, .13, 1, 8, 1, true);
+    const beam = new THREE.Mesh(beamGeo, beamMaterial);
+    beam.visible = false;
+    scene.add(beam);
+    const beamGlow = new THREE.PointLight(0xff6a32, 0, 8);
+    scene.add(beamGlow);
+    const particles = [];
+    const particleMaterial = new THREE.MeshBasicMaterial({ color: 0xffbd78, transparent: true, opacity: .8 });
+    function emitSteam(position) {
+      if (particles.length > 100) return;
+      for (let i = 0; i < 3; i++) {
+        const p = new THREE.Mesh(new THREE.SphereGeometry(random(.035,.09), 5, 4), particleMaterial);
+        p.position.copy(position);
+        p.userData.velocity = new THREE.Vector3(random(-.55,.55), random(.65,1.7), random(-.55,.55));
+        p.userData.life = random(.45,.9);
+        scene.add(p);
+        particles.push(p);
+      }
+    }
+
+    function getTarget() {
+      raycaster.setFromCamera(aim, camera);
+      const intersections = raycaster.intersectObjects(blocks.filter((b) => b.alive).map((b) => b.mesh), false);
+      if (!intersections.length) return null;
+      return blocks.find((b) => b.alive && b.mesh === intersections[0].object) || null;
+    }
+    function finishBlock(block) {
+      block.alive = false;
+      block.mesh.visible = false;
+      block.gem.visible = true;
+      block.gem.position.y = .32;
+      block.gem.userData.float = 0;
+      const puddle = new THREE.Mesh(new THREE.CircleGeometry(block.size * .62, 20), new THREE.MeshBasicMaterial({ color: 0x42c8e8, transparent: true, opacity: .42, depthWrite: false }));
+      puddle.rotation.x = -Math.PI / 2;
+      puddle.position.set(block.mesh.position.x, .014, block.mesh.position.z);
+      group.add(puddle);
+      puddles.push(puddle);
+      energy += block.reward;
+      meltingTotal = Math.min(1, meltingTotal + 1 / blocks.length);
+      sound("collect");
+      save();
+      updateHud();
+      toast(`${block.type} récupéré · +${block.reward} énergie`);
+    }
+    function melt(delta) {
+      const target = getTarget();
+      if (!target) { beam.visible = false; beamGlow.intensity = 0; return; }
+      const origin = new THREE.Vector3(player.position.x + .4, 1.3, player.position.z - .4);
+      const destination = target.mesh.position.clone();
+      destination.y += target.height * .25;
+      const direction = destination.clone().sub(origin);
+      const length = direction.length();
+      beam.position.copy(origin).add(destination).multiplyScalar(.5);
+      beam.scale.set(1, length, 1);
+      beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+      beam.visible = true;
+      beamGlow.position.copy(destination);
+      beamGlow.intensity = 2.1;
+      const heatRadius = 1 + (upgrades.range - 1) * 1.7;
+      for (const block of blocks) {
+        if (!block.alive) continue;
+        const distance = block.mesh.position.distanceTo(target.mesh.position);
+        if (block === target || distance < heatRadius) {
+          block.hp -= delta * (1.25 + upgrades.power * .95) / block.toughness * (block === target ? 1 : .48);
+          const ratio = Math.max(.035, block.hp / block.toughness);
+          block.mesh.scale.setScalar(Math.cbrt(ratio));
+          block.mesh.position.y = block.height * Math.cbrt(ratio) / 2;
+          block.mesh.material.opacity = .45 + ratio * .31;
+          if (block.hp <= 0) finishBlock(block);
+        }
+      }
+      emitSteam(destination);
+      if (Math.random() < .045) sound("crack");
+    }
+
+    function updateCamera() {
+      const distance = 8.5;
+      const horizontal = Math.cos(cameraPitch) * distance;
+      camera.position.set(
+        player.position.x + Math.sin(cameraYaw) * horizontal,
+        player.position.y + 3.2 + Math.sin(cameraPitch) * distance,
+        player.position.z + Math.cos(cameraYaw) * horizontal
+      );
+      camera.lookAt(player.position.x, player.position.y + 1.15, player.position.z);
+    }
+    function update(delta) {
+      elapsed += delta;
+      auroraMaterial.uniforms.time.value = elapsed;
+      const forward = (keys.has("KeyW") || keys.has("KeyZ") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) - joystickY;
+      const strafe = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("KeyQ") || keys.has("ArrowLeft") ? 1 : 0) + joystickX;
+      const boost = keys.has("ShiftLeft") || keys.has("ShiftRight");
+      const speed = (4.4 + upgrades.speed * 1.5) * (boost ? 1.65 : 1);
+      const dx = (Math.sin(cameraYaw) * forward + Math.cos(cameraYaw) * strafe) * speed * delta;
+      const dz = (Math.cos(cameraYaw) * forward - Math.sin(cameraYaw) * strafe) * speed * delta;
+      player.position.x = THREE.MathUtils.clamp(player.position.x + dx, -83, 83);
+      player.position.z = THREE.MathUtils.clamp(player.position.z + dz, -83, 83);
+      if (forward || strafe) {
+        player.rotation.y = Math.atan2(dx, dz) + Math.PI;
+        player.position.y = Math.abs(Math.sin(elapsed * 8)) * .055;
+      } else player.position.y *= .85;
+      updateCamera();
+      if (meltActive) melt(delta); else { beam.visible = false; beamGlow.intensity = 0; }
+      sound("hum");
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.userData.life -= delta;
+        p.position.addScaledVector(p.userData.velocity, delta);
+        p.scale.multiplyScalar(1 + delta);
+        p.material.opacity = Math.max(0, p.userData.life);
+        if (p.userData.life <= 0) { scene.remove(p); p.geometry.dispose(); particles.splice(i, 1); }
+      }
+      for (const block of blocks) if (!block.alive && block.gem.visible) {
+        block.gem.userData.float += delta;
+        block.gem.position.y = .32 + Math.sin(block.gem.userData.float * 3) * .12;
+        block.gem.rotation.y += delta * 1.6;
+      }
+      for (const puddle of puddles) puddle.material.opacity = .36 + Math.sin(elapsed * 1.7 + puddle.position.x) * .07;
+    }
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const delta = Math.min((now - lastTime) / 1000, .04);
+      lastTime = now;
+      update(delta);
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+
+    function setMelt(active) {
+      meltActive = active;
+      $("meltButton").classList.toggle("active", active);
+      startAudio();
+    }
+    $("meltButton").addEventListener("pointerdown", (event) => { event.preventDefault(); setMelt(true); });
+    for (const eventName of ["pointerup", "pointercancel", "pointerleave"]) $("meltButton").addEventListener(eventName, () => setMelt(false));
+    $("upgradeButton").addEventListener("click", () => $("upgradePanel").classList.toggle("open"));
+    $("closeUpgrades").addEventListener("click", () => $("upgradePanel").classList.remove("open"));
+    for (const key of ["power", "range", "speed"]) {
+      $(`buy${key[0].toUpperCase()}${key.slice(1)}`).addEventListener("click", () => {
+        const cost = Math.ceil(costFor(key));
+        if (energy < cost) return;
+        energy -= cost; upgrades[key]++; save(); updateHud();
+        toast("Amélioration installée !");
+        startAudio();
+      });
+    }
+    $("nextSector").addEventListener("click", () => {
+      if (meltingTotal < 1) return;
+      sector++;
+      energy += 50 * sector;
+      player.position.set(0, 0, 4);
+      createIce(); save(); updateHud();
+      toast(`Secteur ${String(sector).padStart(2, "0")} · glace plus dense`);
+    });
+    addEventListener("keydown", (event) => {
+      keys.add(event.code);
+      if (event.code === "Space") { event.preventDefault(); setMelt(true); }
+      startAudio();
+    });
+    addEventListener("keyup", (event) => {
+      keys.delete(event.code);
+      if (event.code === "Space") setMelt(false);
+    });
+    addEventListener("blur", () => { keys.clear(); setMelt(false); });
+    renderer.domElement.addEventListener("pointerdown", (event) => {
+      startAudio();
+      if (event.pointerType === "mouse" && event.button === 0) {
+        setMelt(true);
+        renderer.domElement.requestPointerLock?.();
+      } else if (event.pointerType === "touch") renderer.domElement.setPointerCapture?.(event.pointerId);
+    });
+    renderer.domElement.addEventListener("pointerup", (event) => {
+      if (event.pointerType === "mouse") setMelt(false);
+    });
+    renderer.domElement.addEventListener("pointermove", (event) => {
+      if (event.pointerType === "mouse") {
+        if (document.pointerLockElement === renderer.domElement) {
+          cameraYaw -= event.movementX * .0024;
+          cameraPitch = THREE.MathUtils.clamp(cameraPitch + event.movementY * .0018, -.05, .72);
+        } else if (event.buttons === 2) {
+          cameraYaw -= event.movementX * .004;
+          cameraPitch = THREE.MathUtils.clamp(cameraPitch + event.movementY * .003, -.05, .72);
+        }
+      } else if (event.pointerType === "touch" && event.clientX > innerWidth * .42) {
+        if (renderer.domElement.hasPointerCapture(event.pointerId)) {
+          cameraYaw -= event.movementX * .006;
+          cameraPitch = THREE.MathUtils.clamp(cameraPitch + event.movementY * .004, -.05, .72);
+        }
+      }
+    });
+    renderer.domElement.addEventListener("contextmenu", (event) => event.preventDefault());
+    const joystick = $("joystick"), stick = $("stick");
+    let joystickPointer = null;
+    joystick.addEventListener("pointerdown", (event) => {
+      event.preventDefault(); joystickPointer = event.pointerId; joystick.setPointerCapture(event.pointerId); startAudio();
+    });
+    joystick.addEventListener("pointermove", (event) => {
+      if (event.pointerId !== joystickPointer) return;
+      const rect = joystick.getBoundingClientRect();
+      const x = event.clientX - rect.left - rect.width / 2, y = event.clientY - rect.top - rect.height / 2;
+      const length = Math.min(39, Math.hypot(x, y));
+      const angle = Math.atan2(y, x);
+      joystickX = Math.cos(angle) * length / 39;
+      joystickY = Math.sin(angle) * length / 39;
+      stick.style.left = `calc(50% + ${Math.cos(angle) * length}px)`;
+      stick.style.top = `calc(50% + ${Math.sin(angle) * length}px)`;
+    });
+    function releaseJoystick(event) {
+      if (event.pointerId !== joystickPointer) return;
+      joystickPointer = null; joystickX = joystickY = 0;
+      stick.style.left = "50%"; stick.style.top = "50%";
+    }
+    joystick.addEventListener("pointerup", releaseJoystick);
+    joystick.addEventListener("pointercancel", releaseJoystick);
+    addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+    });
+    updateHud();
+  </script>
+</body>
+</html>
