@@ -1,14 +1,20 @@
 export function bindOverlayControls({ onModalChange, onConfirm }) {
-  const panels = ["upgradePanel", "codexPanel", "settingsPanel", "challengePanel", "confirmModal"];
+  const panels = ["upgradePanel", "codexPanel", "settingsPanel", "challengePanel", "confirmModal", "offlinePanel"];
   const close = () => {
-    for (const id of panels) document.getElementById(id)?.classList.remove("open");
+    for (const id of panels) {
+      const panel = document.getElementById(id);
+      panel?.classList.remove("open");
+      panel?.classList.add("hidden");
+    }
     document.getElementById("drawerBackdrop")?.classList.remove("open");
     document.body.classList.remove("modal-open");
     onModalChange(false);
   };
   const open = (id) => {
     close();
-    document.getElementById(id)?.classList.add("open");
+    const panel = document.getElementById(id);
+    panel?.classList.remove("hidden");
+    panel?.classList.add("open");
     document.getElementById("drawerBackdrop")?.classList.add("open");
     document.body.classList.add("modal-open");
     onModalChange(true);
