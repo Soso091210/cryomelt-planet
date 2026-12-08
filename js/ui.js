@@ -1,5 +1,5 @@
 export function bindOverlayControls({ onModalChange, onConfirm }) {
-  const panels = ["upgradePanel", "codexPanel", "settingsPanel", "challengePanel", "confirmModal", "offlinePanel"];
+  const panels = ["upgradePanel", "codexPanel", "settingsPanel", "challengePanel", "confirmModal", "offlinePanel", "pausePanel", "victoryPanel"];
   const close = () => {
     for (const id of panels) {
       const panel = document.getElementById(id);
@@ -58,10 +58,10 @@ export function bindOverlayControls({ onModalChange, onConfirm }) {
     });
   });
   document.addEventListener("pointerdown", (event) => {
-    if (event.target.classList?.contains("ui-modal")) close();
+    if (event.target.classList?.contains("ui-modal") && event.target.id !== "victoryPanel") close();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && document.body.classList.contains("modal-open")) close();
+    if (event.code === "Escape" && document.body.classList.contains("modal-open")) close();
   });
   return { close, open };
 }

@@ -3,9 +3,13 @@ export function createAudioEngine(onUnavailable = () => {}) {
   let humOscillator = null;
   let humGain = null;
   let windGain = null;
+  let masterGain = null;
+  let sfxGain = null;
   let muted = false;
   let humWasActive = false;
   let humWasPlasma = false;
+  let masterVolume = .7;
+  let sfxVolume = .8;
 
   function start() {
     if (muted) return;
@@ -19,6 +23,12 @@ export function createAudioEngine(onUnavailable = () => {}) {
       return;
     }
     context = new AudioCtor();
+    masterGain = context.createGain();
+    masterGain.gain.value = masterVolume;
+    masterGain.connect(context.destination);
+    sfxGain = context.createGain();
+    sfxGain.gain.value = sfxVolume;
+    sfxGain.connect(masterGain);
     const noiseBuffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
     const noise = noiseBuffer.getChannelData(0);
     for (let i = 0; i < noise.length; i++) noise[i] = (Math.random() * 2 - 1) * .14;
@@ -30,7 +40,7 @@ export function createAudioEngine(onUnavailable = () => {}) {
     windFilter.type = "lowpass";
     windFilter.frequency.value = 340;
     windGain.gain.value = .018;
-    wind.connect(windFilter).connect(windGain).connect(context.destination);
+    wind.connect(windFilter).connect(windGain).connect(masterGain);
     wind.start();
     humOscillator = context.createOscillator();
     humGain = context.createGain();
@@ -40,7 +50,7 @@ export function createAudioEngine(onUnavailable = () => {}) {
     filter.type = "lowpass";
     filter.frequency.value = 370;
     humGain.gain.value = 0;
-    humOscillator.connect(filter).connect(humGain).connect(context.destination);
+    humOscillator.connect(filter).connect(humGain).connect(masterGain);
     humOscillator.start();
   }
 
@@ -69,7 +79,7 @@ export function createAudioEngine(onUnavailable = () => {}) {
         note.frequency.value = base * [1, 1.25, 1.5][i];
         gain.gain.setValueAtTime(.035 / (i + 1), now + i * .045);
         gain.gain.exponentialRampToValueAtTime(.001, now + .28 + i * .045);
-        note.connect(gain).connect(context.destination);
+        note.connect(gain).connect(sfxGain);
         note.start(now + i * .045);
         note.stop(now + .3 + i * .045);
       }
@@ -84,7 +94,8 @@ export function createAudioEngine(onUnavailable = () => {}) {
       orbital: [820, 80, .5, .08, "sawtooth"],
       boss: [120, 34, .75, .09, "sawtooth"],
       upgrade: [550, 1480, .32, .045, "sine"],
-      takeoff: [260, 1280, .9, .05, "sine"]
+      takeoff: [260, 1280, .9, .05, "sine"],
+      victory: [440, 1760, .85, .08, "sine"]
     };
     const [startFrequency, endFrequency, duration, volume, waveform] = profiles[type] || [740, 1480, .28, .035, "sine"];
     const oscillator = context.createOscillator();
@@ -94,7 +105,7 @@ export function createAudioEngine(onUnavailable = () => {}) {
     oscillator.frequency.exponentialRampToValueAtTime(endFrequency, now + duration);
     gain.gain.setValueAtTime(volume, now);
     gain.gain.exponentialRampToValueAtTime(.001, now + duration);
-    oscillator.connect(gain).connect(context.destination);
+    oscillator.connect(gain).connect(sfxGain);
     oscillator.start(now);
     oscillator.stop(now + duration + .01);
   }
@@ -103,8 +114,7 @@ export function createAudioEngine(onUnavailable = () => {}) {
     muted = value;
     if (!context) return;
     const now = context.currentTime;
-    if (humGain) humGain.gain.setTargetAtTime(muted ? 0 : .022 * Number(humWasActive), now, .04);
-    if (windGain) windGain.gain.setTargetAtTime(muted ? 0 : .018, now, .04);
+    masterGain.gain.setTargetAtTime(muted ? 0 : masterVolume, now, .04);
     if (!muted) {
       humWasActive = false;
       humWasPlasma = false;
@@ -112,5 +122,14 @@ export function createAudioEngine(onUnavailable = () => {}) {
     }
   }
 
-  return { start, play, setMuted };
+  function setVolumes(master, sfx) {
+    masterVolume = Math.max(0, Math.min(1, Number(master) || 0));
+    sfxVolume = Math.max(0, Math.min(1, Number(sfx) || 0));
+    if (!context) return;
+    const now = context.currentTime;
+    masterGain.gain.setTargetAtTime(muted ? 0 : masterVolume, now, .04);
+    sfxGain.gain.setTargetAtTime(sfxVolume, now, .04);
+  }
+
+  return { start, play, setMuted, setVolumes };
 }

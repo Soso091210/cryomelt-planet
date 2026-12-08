@@ -1,7 +1,7 @@
-import { createAuroraMaterial, createSkyMaterial } from "./shaders.js?v=6";
-import { createCryoBot } from "./models.js?v=6";
-import { createAudioEngine } from "./audio.js?v=6";
-import { bindOverlayControls } from "./ui.js?v=6";
+import { createAuroraMaterial, createSkyMaterial } from "./shaders.js?v=7";
+import { createCryoBot } from "./models.js?v=7";
+import { createAudioEngine } from "./audio.js?v=7";
+import { bindOverlayControls } from "./ui.js?v=7";
 
 let THREE = null;
 let RoomEnvironment = null;
@@ -395,11 +395,11 @@ function initializeGame() {
     }
 
     let sector = 1, energy = 0, completed = 0, titanSpawnedSector = 0;
-    let started = false, meltActive = false, autoFire = false, elapsed = 0, cameraYaw = 0, cameraPitch = .13;
+    let started = false, paused = false, campaignWon = false, meltActive = false, autoFire = false, elapsed = 0, cameraYaw = 0, cameraPitch = .13;
     let joystickX = 0, joystickY = 0, overdrive = 0, overdriveTime = 0, comboCount = 0, comboTimer = 0;
     let dashDuration = 0, dashCooldown = 0, novaCooldown = 0, geyserBoostTime = 0, geyserJump = 0;
     let orbitalCooldown = 16, orbitalBeamTime = 0;
-    let challengeMode = false, challengeStartedAt = 0;
+    let challengeMode = false, challengeStartedAt = 0, challengeElapsed = 0;
     let orbitalTurret, orbitalRing, podRoot, podRadar;
     let nextMeteorAt = 45, meteor = null, shockwave = null, flashTimer = 0;
     let muted = false, toastTimeout = 0, meltHeat = 0;
@@ -413,8 +413,10 @@ function initializeGame() {
       energy: 0, sector: 1, completed: 0, relics: {}, discovered: [], achievements: [],
       claimedAchievements: [], solarCores: 0, skin: "standard", laserColor: 0x19b9ff,
       radarVisible: true, reduceMotion: false, hapticsEnabled: true, invertLook: false, onboardingSeen: false,
-      sensitivity: 1, quality: "high", muted: false, lastSeen: Date.now()
+      sensitivity: 1, masterVolume: .7, sfxVolume: .8, quality: "high", muted: false,
+      runSeconds: 0, meltedTotal: 0, upgradesBought: 0, campaignCompleted: false, lastSeen: Date.now()
     };
+    let saveReadFailed = false;
     function readSave() {
       try {
         const current = localStorage.getItem(saveKey);
@@ -426,13 +428,23 @@ function initializeGame() {
         }
         return merged;
       } catch {
+        saveReadFailed = true;
         return { ...DEFAULT_SAVE };
       }
     }
     const saved = readSave();
+    let campaignCompleted = saved.campaignCompleted === true;
+    let runSeconds = Math.max(0, Number(saved.runSeconds) || 0);
+    let meltedTotal = Math.max(0, Math.floor(Number(saved.meltedTotal) || Number(saved.completed) || 0));
+    let upgradesBought = Math.max(0, Math.floor(Number(saved.upgradesBought) || 0));
+    let autosaveTimer = 0;
     let onboardingSeen = saved.onboardingSeen === true;
     muted = saved.muted === true;
     cameraSensitivity = clamp(Number(saved.sensitivity) || 1, .5, 2);
+    const savedMasterVolume = Number(saved.masterVolume ?? .7);
+    const savedSfxVolume = Number(saved.sfxVolume ?? .8);
+    let masterVolume = clamp(Number.isFinite(savedMasterVolume) ? savedMasterVolume : .7, 0, 1);
+    let sfxVolume = clamp(Number.isFinite(savedSfxVolume) ? savedSfxVolume : .8, 0, 1);
     quality = saved.quality === "eco" ? "eco" : "high";
     let activeSkin = ["standard", "gold", "neon", "magma", "abyss"].includes(saved.skin) ? saved.skin : "standard";
     let solarCores = Math.max(0, Math.floor(Number(saved.solarCores) || 0));
@@ -493,7 +505,7 @@ function initializeGame() {
     const costFor = (key) => Math.ceil((key === "drones" ? 115 : key === "orbital" ? 260 : 35) * Math.max(1, upgrades[key]) * (key === "range" ? 1.45 : key === "speed" ? 1.2 : key === "magnet" ? 1.35 : 1));
     function save() {
       try {
-        localStorage.setItem(saveKey, JSON.stringify({ ...upgrades, energy: Math.floor(energy), sector, completed, relics, discovered: [...discovered], achievements: [...achievements], claimedAchievements: [...claimedAchievements], solarCores, skin: activeSkin, laserColor, radarVisible, reduceMotion, hapticsEnabled, invertLook, onboardingSeen, sensitivity: $("sensitivity").value, quality: $("quality").value, muted, lastSeen: Date.now() }));
+        localStorage.setItem(saveKey, JSON.stringify({ ...upgrades, energy: Math.floor(energy), sector, completed, relics, discovered: [...discovered], achievements: [...achievements], claimedAchievements: [...claimedAchievements], solarCores, skin: activeSkin, laserColor, radarVisible, reduceMotion, hapticsEnabled, invertLook, onboardingSeen, sensitivity: cameraSensitivity, masterVolume, sfxVolume, quality, muted, runSeconds, meltedTotal, upgradesBought, campaignCompleted, lastSeen: Date.now() }));
       } catch {
         toast("Sauvegarde locale indisponible");
       }
@@ -504,6 +516,7 @@ function initializeGame() {
       clearTimeout(toastTimeout);
       toastTimeout = setTimeout(() => $("toast").classList.remove("show"), 1400);
     }
+    if (saveReadFailed) toast("Sauvegarde locale inaccessible · progression non restaurée");
     const achievementData = [
       ["first-ice", "Premier glacier", "Brisez votre premier glacier.", 50, () => completed > 0],
       ["combo", "Réaction en chaîne", "Atteignez un combo ×4.", 90, () => comboCount >= 4],
@@ -1018,6 +1031,7 @@ function initializeGame() {
     const audio = createAudioEngine(() => toast("Audio Web indisponible sur ce navigateur"));
     document.addEventListener("pointerdown", () => audio.start(), { once: true, capture: true });
     document.addEventListener("touchstart", () => audio.start(), { once: true, capture: true, passive: true });
+    audio.setVolumes(masterVolume, sfxVolume);
     audio.setMuted(muted);
     function startAudio() { audio.start(); }
     function sound(type) { audio.play(type, { meltActive, overdriveTime, comboCount, meltHeat }); }
@@ -1171,6 +1185,7 @@ function initializeGame() {
       block.alive = false;
       block.root.visible = false;
       completed = Math.min(blocks.length, completed + 1);
+      meltedTotal++;
       comboCount = comboTimer > 0 ? comboCount + 1 : 1;
       comboTimer = 5;
       onMissionEvent("melt");
@@ -1668,7 +1683,16 @@ function initializeGame() {
       }
     }
     function update(delta) {
+      if (paused || campaignWon) return;
       elapsed += delta;
+      if (started && !challengeMode) {
+        runSeconds += delta;
+        autosaveTimer += delta;
+        if (autosaveTimer >= 10) {
+          autosaveTimer = 0;
+          save();
+        }
+      }
       if (!started) cameraYaw += delta * .14;
       radarTimer -= delta;
       if (radarTimer <= 0) {
@@ -1688,7 +1712,8 @@ function initializeGame() {
       $("dashButton").textContent = dashCooldown > 0 ? `DASH ${dashCooldown.toFixed(1)}` : "DASH";
       $("novaButton").textContent = novaCooldown > 0 ? `NOVA ${novaCooldown.toFixed(1)}` : "NOVA";
       if (challengeStartedAt && challengeMode) {
-        const time = Math.max(0, performance.now() - challengeStartedAt);
+        challengeElapsed += delta * 1000;
+        const time = challengeElapsed;
         $("challengeTime").textContent = formatTime(time, true);
         if (completed === blocks.length && pickups.length === 0) {
           challengeStartedAt = 0;
@@ -1746,9 +1771,12 @@ function initializeGame() {
       const actualSpeed = speed * (overdriveTime > 0 ? 1.35 : 1) * (geyserBoostTime > 0 ? 1.45 : 1);
       const dx = (Math.sin(cameraYaw) * forwardMove + Math.cos(cameraYaw) * sideMove) * actualSpeed * delta;
       const dz = (-Math.cos(cameraYaw) * forwardMove + Math.sin(cameraYaw) * sideMove) * actualSpeed * delta;
-      player.position.x += dx;
-      player.position.z += dz;
-      resolveCollisions();
+      const movementSteps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / .25));
+      for (let step = 0; step < movementSteps; step++) {
+        player.position.x += dx / movementSteps;
+        player.position.z += dz / movementSteps;
+        resolveCollisions();
+      }
       const jumpHeight = geyserJump > 0 ? Math.sin((1 - geyserJump) * Math.PI) * 1.3 : 0;
       player.position.y = getTerrainHeight(player.position.x, player.position.z) + jumpHeight + (forwardMove || sideMove ? Math.abs(Math.sin(elapsed * 8)) * .045 : 0);
       if (forwardMove || sideMove) {
@@ -1859,6 +1887,7 @@ function initializeGame() {
       sound("hum");
       updateDrones(delta);
       updatePickups(delta);
+      if (started && !campaignCompleted && !challengeMode && sector >= 5 && completed === blocks.length && pickups.length === 0) finishCampaign();
       updateGeysers(delta);
       if (started && completed === blocks.length && pickups.length === 0 && sector % 3 === 0 && titanSpawnedSector !== sector && !challengeMode) {
         titanSpawnedSector = sector;
@@ -1947,12 +1976,12 @@ function initializeGame() {
     requestAnimationFrame(animate);
 
     function setMelt(active) {
-      meltActive = active && started && !document.body.classList.contains("modal-open");
+      meltActive = active && started && !paused && !campaignWon && !document.body.classList.contains("modal-open");
       $("meltButton").classList.toggle("active", meltActive);
       sound("hum");
     }
     function useDash() {
-      if (!started || dashCooldown > 0) return;
+      if (!started || paused || campaignWon || dashCooldown > 0) return;
       dashDuration = .28;
       dashCooldown = Math.max(1.6, 3.2 - upgrades.speed * .12);
       shake = Math.max(shake, .12);
@@ -1961,7 +1990,7 @@ function initializeGame() {
       haptic(20);
     }
     function useNova() {
-      if (!started || novaCooldown > 0) return;
+      if (!started || paused || campaignWon || novaCooldown > 0) return;
       novaCooldown = 9;
       geyserJump = 1;
       const targets = findTargets(8, 15, true, true);
@@ -1977,14 +2006,27 @@ function initializeGame() {
       const base = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
       return tenths ? `${base}.${Math.floor(milliseconds % 1000 / 100)}` : base;
     }
+    function finishCampaign() {
+      if (campaignWon) return;
+      campaignWon = true;
+      campaignCompleted = true;
+      $("victoryTime").textContent = formatTime(runSeconds * 1000);
+      $("victoryMelted").textContent = meltedTotal.toLocaleString("fr-FR");
+      $("victoryUpgrades").textContent = upgradesBought.toLocaleString("fr-FR");
+      save();
+      sound("victory");
+      overlayControls.open("victoryPanel");
+    }
     function startGame() {
       if (started) return;
       started = true;
+      paused = false;
       geyserJump = 1;
       nextMeteorAt = Math.max(nextMeteorAt, elapsed + 45);
       $("startScreen").style.display = "none";
       document.body.classList.remove("game-title");
       startAudio();
+      renderer.domElement.requestPointerLock?.();
       if (!onboardingSeen) {
         onboardingSeen = true;
         document.body.classList.add("onboarding");
@@ -1996,12 +2038,8 @@ function initializeGame() {
         $("offlineEnergy").textContent = `${pendingOfflineEnergy.toLocaleString("fr-FR")} ⚡`;
         $("offlineButton").textContent = `DRONES · +${pendingOfflineEnergy.toLocaleString("fr-FR")} ⚡`;
         $("offlineButton").classList.remove("hidden");
-        energy += pendingOfflineEnergy;
-        pendingOfflineEnergy = 0;
-        save();
-        updateHud();
       }
-      toast(hasOfflineReward ? "RÉCOLTE DES DRONES · ÉNERGIE AJOUTÉE" : "EXPÉDITION LANCÉE · RELIQUES À DÉCOUVRIR");
+      toast(hasOfflineReward ? "RÉCOLTE DES DRONES DISPONIBLE" : "EXPÉDITION LANCÉE · RELIQUES À DÉCOUVRIR");
     }
     let onboardingTimer = 0;
     function endOnboarding() {
@@ -2024,10 +2062,16 @@ function initializeGame() {
     let confirmationAction = "reset";
     const overlayControls = bindOverlayControls({
       onModalChange: (open) => {
+        paused = open || campaignWon;
         if (open) {
           setMelt(false);
           keys.clear();
+          touchPointers.clear();
           joystickX = joystickY = 0;
+          $("dynamicStick").classList.remove("visible");
+          $("dynamicKnob").style.left = "50%";
+          $("dynamicKnob").style.top = "50%";
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
         }
       },
       onConfirm: () => {
@@ -2061,6 +2105,58 @@ function initializeGame() {
         }
       }
     });
+    $("resumeButton").addEventListener("click", () => {
+      overlayControls.close();
+      if (started) renderer.domElement.requestPointerLock?.();
+    });
+    $("pauseSettingsButton").addEventListener("click", () => overlayControls.open("settingsPanel"));
+    $("pauseRestartButton").addEventListener("click", () => {
+      confirmationAction = "reset";
+      $("confirmTitle").textContent = "RECOMMENCER L'EXPÉDITION ?";
+      $("confirmDescription").textContent = "Toute la progression enregistrée sur cet appareil sera effacée.";
+      overlayControls.open("confirmModal");
+    });
+    $("victoryContinue").addEventListener("click", () => {
+      campaignWon = false;
+      overlayControls.close();
+      toast("MODE LIBRE · L'EXPÉDITION CONTINUE");
+    });
+    $("victoryNewGamePlus").addEventListener("click", () => {
+      campaignWon = false;
+      campaignCompleted = false;
+      overlayControls.close();
+      sector = 1;
+      energy = 0;
+      completed = 0;
+      titanSpawnedSector = 0;
+      upgrades.power = upgrades.range = upgrades.speed = upgrades.magnet = 1;
+      upgrades.drones = upgrades.orbital = 0;
+      meltedTotal = upgradesBought = runSeconds = 0;
+      autoFire = false;
+      $("autoButton").classList.remove("active");
+      $("autoButton").setAttribute("aria-pressed", "false");
+      $("autoButton").textContent = "AUTO";
+      coils.visible = false;
+      overdrive = overdriveTime = comboCount = comboTimer = 0;
+      dashCooldown = novaCooldown = 0;
+      document.body.classList.remove("overdrive");
+      player.position.set(0, getTerrainHeight(0, 4), 4);
+      nextMeteorAt = elapsed + 45;
+      buildSector();
+      save();
+      updateHud();
+      toast("NOUVELLE PARTIE + · NOYAUX SOLAIRES CONSERVÉS");
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.code !== "Escape" || !started) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (campaignWon) return;
+      if (paused && $("pausePanel").classList.contains("open")) {
+        overlayControls.close();
+        renderer.domElement.requestPointerLock?.();
+      } else overlayControls.open("pausePanel");
+    }, true);
     $("achievementGrid").addEventListener("click", (event) => {
       const button = event.target.closest("[data-claim]");
       if (!button) return;
@@ -2093,7 +2189,17 @@ function initializeGame() {
     };
     $("relicCanvas").addEventListener("pointerup", releaseRelicPointer);
     $("relicCanvas").addEventListener("pointercancel", releaseRelicPointer);
-    $("offlineCollect").addEventListener("click", () => overlayControls.close());
+    $("offlineCollect").addEventListener("click", () => {
+      if (pendingOfflineEnergy > 0) {
+        energy += pendingOfflineEnergy;
+        pendingOfflineEnergy = 0;
+        $("offlineButton").classList.add("hidden");
+        save();
+        updateHud();
+        toast("RÉCOLTE DES DRONES · ÉNERGIE RÉCUPÉRÉE");
+      }
+      overlayControls.close();
+    });
     $("offlineButton").addEventListener("click", () => overlayControls.open("offlinePanel"));
     $("prestigeButton").addEventListener("click", () => {
       if (sector < 5) return;
@@ -2116,7 +2222,8 @@ function initializeGame() {
       for (const character of challengeDate) seed = Math.imul(seed ^ character.charCodeAt(0), 16777619);
       randomSource = seededRandom(seed);
       challengeMode = true;
-      challengeStartedAt = performance.now();
+      challengeStartedAt = 1;
+      challengeElapsed = 0;
       sector = 1;
       completed = 0;
       player.position.set(0, getTerrainHeight(0, 4), 4);
@@ -2184,6 +2291,17 @@ function initializeGame() {
       cameraSensitivity = Number(event.target.value);
     });
     $("sensitivity").addEventListener("change", save);
+    $("masterVolume").value = String(masterVolume);
+    $("sfxVolume").value = String(sfxVolume);
+    const updateAudioVolumes = () => {
+      masterVolume = Number($("masterVolume").value);
+      sfxVolume = Number($("sfxVolume").value);
+      audio.setVolumes(masterVolume, sfxVolume);
+    };
+    $("masterVolume").addEventListener("input", updateAudioVolumes);
+    $("sfxVolume").addEventListener("input", updateAudioVolumes);
+    $("masterVolume").addEventListener("change", save);
+    $("sfxVolume").addEventListener("change", save);
     $("quality").value = quality;
     function applyQuality(mode) {
       quality = mode === "eco" ? "eco" : "high";
@@ -2191,6 +2309,7 @@ function initializeGame() {
       renderer.setPixelRatio(ratio);
       renderer.shadowMap.enabled = quality === "high";
       moon.castShadow = quality === "high";
+      particleCloud.visible = quality !== "eco";
       renderer.setSize(innerWidth, innerHeight);
       $("quality").value = quality;
       save();
@@ -2204,6 +2323,7 @@ function initializeGame() {
         if (energy < cost || upgrades[key] >= max) return;
         energy -= cost;
         upgrades[key]++;
+        upgradesBought++;
         coils.visible = upgrades.power >= 3;
         makeShockwave(player.position, 0x7df4ff);
         emitParticles(player.position.clone().add(new THREE.Vector3(0, 1, 0)), 18, "spark");
