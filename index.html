@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#06131e">
   <link rel="icon" href="data:,">
   <title>CryoMelt: Frozen Planet</title>
-  <link rel="stylesheet" href="./styles.css?v=6">
+  <link rel="stylesheet" href="./styles.css?v=7">
 
 </head>
 <body class="game-title">
@@ -114,6 +114,8 @@
       <div class="panelHead"><strong>PARAMÈTRES</strong><button class="closeOverlay" aria-label="Fermer">✕</button></div>
       <div class="ui-scrollable">
       <label class="settingRow">Sensibilité caméra <input id="sensitivity" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+      <label class="settingRow">Volume général <input id="masterVolume" type="range" min="0" max="1" step="0.05" value="0.7"></label>
+      <label class="settingRow">Effets sonores <input id="sfxVolume" type="range" min="0" max="1" step="0.05" value="0.8"></label>
       <label class="settingRow">Qualité graphique <select id="quality"><option value="high">Haute</option><option value="eco">Éco</option></select></label>
       <div class="settingRow">Audio <button id="settingsAudio">Activé</button></div>
       <div class="settingRow">Mini-radar <button id="radarToggle" aria-pressed="true">Activé</button></div>
@@ -124,6 +126,22 @@
       <p class="setting-help">TACTILE · Joystick à gauche pour avancer, glissement à droite pour orienter la caméra. Maintenez FONDRE ou activez AUTO pour tirer.</p>
       <p class="setting-help">CLAVIER · ZQSD / WASD pour bouger, clic gauche ou Espace pour fondre, Maj pour le DASH et E pour la NOVA.</p>
       </div>
+    </section>
+    <section id="pausePanel" class="panel ui-modal hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <div class="panelHead"><strong id="pauseTitle">EXPÉDITION EN PAUSE</strong></div>
+      <p>La planète attend votre retour.</p>
+      <button id="resumeButton" class="action">REPRENDRE</button>
+      <button id="pauseSettingsButton" class="action">PARAMÈTRES</button>
+      <button id="pauseRestartButton" class="action dangerButton">RECOMMENCER</button>
+    </section>
+    <section id="victoryPanel" class="panel ui-modal victory-modal hidden" role="dialog" aria-modal="true" aria-labelledby="victoryTitle">
+      <div class="panelHead"><strong id="victoryTitle">PLANÈTE RÉVEILLÉE</strong></div>
+      <p>Votre expédition a rendu la chaleur au monde de CryoMelt.</p>
+      <div class="settingRow">Temps d'expédition <strong id="victoryTime">00:00</strong></div>
+      <div class="settingRow">Glaciers fondus <strong id="victoryMelted">0</strong></div>
+      <div class="settingRow">Améliorations achetées <strong id="victoryUpgrades">0</strong></div>
+      <button id="victoryContinue" class="action">CONTINUER EN MODE LIBRE</button>
+      <button id="victoryNewGamePlus" class="action">NOUVELLE PARTIE +</button>
     </section>
     <section id="challengePanel" class="panel ui-modal hidden" aria-label="Défi du jour">
       <div class="panelHead"><strong>DÉFI DU JOUR</strong><button class="closeOverlay" aria-label="Fermer">✕</button></div>
@@ -172,7 +190,7 @@
     }
   }
   </script>
-  <script type="module" src="./js/game.js?v=6"></script>
+  <script type="module" src="./js/game.js?v=7"></script>
 
 </body>
 </html>

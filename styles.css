@@ -1,4 +1,19 @@
 .hidden { display: none !important; }
+#pausePanel, #victoryPanel {
+  position: fixed;
+  z-index: 8;
+  top: 50%;
+  left: 50%;
+  width: min(390px, calc(100vw - 28px));
+  max-height: 88dvh;
+  padding: 18px;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+#pausePanel.open, #victoryPanel.open { display: block; }
+#pausePanel > p, #victoryPanel > p { color: #b9d1da; font-size: 12px; line-height: 1.6; }
+#pausePanel > .action, #victoryPanel > .action { width: 100%; margin-top: 8px; }
+#victoryPanel .settingRow { padding: 9px 0; }
 body.game-title #actions,
 body.game-title #radarWrap,
 body.game-title #overdriveBox,

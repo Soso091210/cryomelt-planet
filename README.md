@@ -15,5 +15,7 @@ CryoMelt is a browser-based 3D exploration and glacier-melting game. It runs as 
 - Look: mouse or drag on the right half of the screen.
 - Melt: hold Space, left mouse, or **FONDRE**; **AUTO** toggles automatic fire.
 - **DASH** / Shift: short movement burst. **NOVA** / E: close-range thermal burst.
+- Pause or resume: **Escape**. Camera sensitivity, master/SFX volume, and graphics quality are configurable in Settings.
 
+Clear sectors 1–5 to finish the campaign, then choose free play or New Game+ while keeping Solar Cores.
 Progress, settings, skins, and daily records are stored in the browser's local storage.
